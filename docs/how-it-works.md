@@ -1,0 +1,248 @@
+# How TTQUAKE works
+
+TTQUAKE is id Software's WinQuake source code, the software renderer and
+all, with drivers of its own for the TT, and the parts that take most of
+the 68030's time rewritten for it. The changes to id's files are inside
+`#ifdef TTQUAKE`, apart from a few that GCC 13 needed, so id's code is
+still there to compare.
+
+## The TT's limits
+
+Quake was written for a Pentium, whose floating point unit multiplies in a
+few clocks. The TT's 68882 takes tens of clocks for each operation, and
+the 68030's own 32-bit multiply and divide take about 44 and 90. The
+68030's caches hold 256 bytes of code and 256 of data. So most of what is
+rewritten does one or more of these:
+
+- works in integers instead of floats, with 16-bit multiplies where they
+  are enough;
+- does a piece of work once a frame, or once a level, instead of each time
+  it is needed, and keeps the result;
+- keeps a loop short enough to stay in the 256-byte cache, in assembly
+  where GCC's code was too long or kept its variables in memory.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `src/*.c`, `src/*.h` | id's WinQuake, with the TT's changes in `#ifdef TTQUAKE` |
+| `src/sys_tt.c` | files, time, memory, the command line and the main loop, on TOS |
+| `src/vid_tt.c` | the screen: TT low, the canvas and the 3D view |
+| `src/in_tt.c` | the keyboard, mouse and joystick, from the IKBD |
+| `src/snd_tt.c` | DMA sound |
+| `src/c2p_tt.S` | chunky to planar conversion |
+| `src/d_polyse_tt.S` | the models' triangles: their left edges and spans |
+| `src/d_scan_tt.S` | the world's textured spans and the z buffer |
+| `src/r_draw_tt.S` | the edges of a face wholly inside the view |
+| `src/r_edge_tt.S` | spans from the edges that cross each scan line |
+| `src/r_surf_tt.S` | the surface cache's blocks: textures with their light |
+| `src/snd_mix_tt.S` | the sound mixer's inner loops |
+| `src/world_tt.S` | a clip hull's contents at a point, for the game's physics |
+| `src/tt.h` | what the TT's drivers share |
+
+## The screen
+
+TT low is 320x480 in 256 colours, in eight interleaved planes. Quake draws
+into chunky buffers in TT-RAM, one byte a pixel, and each frame is
+converted into planes on one of two screens in ST-RAM, which then swap.
+
+- The canvas is 320x240: the status bar, menus, console and messages. Each
+  of its rows is two lines of the screen (`c2p_full2`).
+- The 3D view is at most 160x120. Each of its pixels is two screen pixels
+  across and four lines down (`c2p_half4`), square as the canvas's are.
+  Drawing a quarter of the pixels is the largest saving there is.
+- Where the 2D draws over the view, such as a message or the console, that
+  row is put together at full width and converted with `c2p_full2`.
+  Outside the view, the canvas's rows are converted only when something
+  has drawn on them.
+- With `vid_scanlines 1`, each canvas row goes to the first of its two
+  lines only (`c2p_full1`, `c2p_half2`), and the second, made black once,
+  stays so: half the writes to ST-RAM, which the CPU reaches more slowly
+  than TT-RAM.
+
+## The world
+
+Quake's renderer draws the world by edges and spans: each visible face's
+edges are projected and clipped, sorted into scan lines, and each scan
+line's spans of the nearest surface drawn from the surface cache, which
+holds each face's texture with its light. TTQUAKE keeps all of that, and
+changes how each step is done.
+
+- **Vertices** (`r_draw.c`): each vertex is transformed and projected once
+  a frame, not once for each edge it ends, and in integers. Its position
+  is kept in eighths of a unit, the view's rows in 1.12, and u, v and 1/z
+  are a 64/32 divide each. A vertex remembers which way it lies of each
+  side of the view, so an edge is clipped only when it needs to be.
+- **The BSP tree** (`r_bsp.c`): which side of a node's plane the eye is
+  on, and whether a node's box is inside the view, are worked out in
+  integers.
+- **Faces off screen** (`r_bsp.c`, `model.c`): a node's box takes in all
+  that is under it, so half the faces of the nodes in view were wholly
+  outside it, and their edges were projected and clipped for nothing.
+  Each face now has a box of its own, made as the level loads, and is
+  checked against the view as a node is. A face wholly inside one side of
+  the view isn't clipped against that side.
+- **Edges** (`r_draw_tt.S`): most of the faces drawn lie wholly inside
+  the view, so none of their edges needs clipping: two edges in three in
+  E1M1. Such a face's edges are made in assembly, in one loop with what it
+  needs in registers, where the C went through three functions for each
+  edge. A face that needs clipping, and a brush model's, take the C.
+- **Planes** (`r_draw.c`, `d_edge.c`): many of the faces the edges are
+  made for are behind others, and never drawn. So a
+  face's 1/z gradients are worked out only when it is drawn, once a frame
+  for each plane, and shared by its faces. Likewise a texture's axes in
+  view space, and its coordinates across the screen, once a frame for each
+  texinfo; a face adds only its own offset and mip level to them
+  (`d_scan.c`).
+- **Spans** (`r_edge_tt.S`): the step that turns each scan line's edges
+  into spans keeps everything in registers.
+- **Texturing** (`d_scan_tt.S`): a span is perspective correct every 16
+  pixels (id's C did every 8), with a 64-bit divide for each of s and t,
+  and steps between without a multiply. The z buffer is written two
+  pixels at a time. On a floor or a ceiling, with the view not rolled,
+  1/z is the same all along a scan line, so s and t are straight lines
+  across it: a span takes one step from its first pixel to its last, two
+  divides in all, and its z buffer is a fill.
+- **The surface cache** (`r_surf_tt.S`, `r_light.c`): the blocks of a
+  surface are lit in assembly. Dynamic lights are added in integers.
+- **Muzzle flashes** (`cl_main.c`, `r_light.c`): a weapon's flash lasts a
+  tenth of a second, a frame or two on the TT, and each surface it reached
+  was made again twice, to light it and to take the light off. In demo1
+  that was a third of the surfaces made. The flash's light is marked as one
+  (`dlight_t`'s `flash`) and lights models only, unless `r_muzzlelight`
+  is 1.
+- **Light styles** (`r_light.c`): a light that flickers or pulses changes
+  its style's brightness up to ten times a second, and each surface it
+  lights is made again each time. In E1M1 that was most of the surfaces
+  made. With `r_flatlightstyles 1`, the default, each style stays at the
+  average of its pattern, so a switched light still goes on and off.
+- **The light on models** (`r_light.c`): the light at the point a model
+  stands on is found by a walk down the BSP tree to the lightmap sample
+  below it. For the last 64 points, where that walk ended is kept, and the
+  light is read from there again with the light styles as they are. The
+  walk goes straight down, so only its height changes: a plane of x or y
+  never splits it, and which side of one it is on comes from the floats'
+  bits, with no 68882 instruction.
+
+## Doors, lifts and other brush models
+
+Most brush models (doors, lifts, ammo boxes) never turn. For those, the
+view and the frustum's normals stay as they are, and only the frustum's
+distances are worked out again. A brush model's faces are clipped against
+the world's BSP tree in integers, each node's plane once for each model.
+
+## Monsters and other models
+
+The models, from the player's weapon to the monsters, are transformed in
+fixed point (`r_alias.c`), clipped to the view in integers (`r_aclip.c`),
+and their triangles' gradients worked out in integers (`d_polyse.c`). A
+model's bounding box is checked against the view in fixed point too, and
+the transform made for it is kept for drawing the model. Only a triangle
+that crosses the plane just in front of the eye, as the weapon's nearest
+do, goes through id's float clipper. A triangle's left edge and its spans
+are drawn in assembly (`d_polyse_tt.S`), with the steps in registers, to
+the same pixels as id's C.
+
+## Particles
+
+Explosions, blood, sparks and trails make particles by the hundred, and
+each is drawn on its own. `r_particles` makes one in that many: one in two
+by default. A particle moves and is drawn in fixed point (`r_part.c`,
+`d_part.c`): the effects still make it in floats, and the first time it is
+drawn its position, speed, colour and ramp are converted once, into the
+same room as the floats.
+
+## The game
+
+The game itself runs as id wrote it: QuakeC for the monsters and items,
+and Quake's physics, and in play it is a good part of each frame. The
+physics and the monsters' moves ask the BSP trees which side of a plane a
+point is on thousands of times a frame, some 45 nodes down the clip hulls
+each time. Most planes are axial, and for those the answer comes from the
+floats' bits, which order as the floats do once a negative one's are
+turned about (`Q_FORDER` in `mathlib.h`), with no 68882 instruction. That
+is so in a hull's contents at a point (`world_tt.S`), the traces through
+the hulls (`world.c`), finding the leaf a point is in (`model.c`) and
+linking an entity into the leaves it touches.
+
+A slanted plane, in a hull's contents at a point, is tried in integers
+first. Each plane is kept in shorts as well as floats (`model.c`), and the
+point is turned into eighths of a unit. Where that puts the point more than
+a unit from the plane, more than the rounding can, the side is sure.
+Nearer, the 68882 decides as in id's C, so the answer is always id's.
+
+Many of QuakeC's fields are floats that hold whole numbers, such as an
+entity's `movetype` and `solid`, and the physics compares them, and the
+boxes the entities take up, for every entity, every frame. These compares
+are made on the floats' bits (`Q_FGT` and `Q_FIS` in `mathlib.h`), as are
+an entity's next think time against the frame's end (`sv_phys.c`), with
+the same answers as the 68882's.
+
+Each monster looks for the player each time it thinks, and asks which leaf
+it is in to do so. The leaf is kept with the monster until it moves
+(`pr_cmds.c`), as most stand still until they wake.
+
+Most of the game's time went on monsters the player couldn't see: those
+standing guard looked for the player ten times a second, and those on
+patrol walked their paths, each step a trace through the hull and a check
+of the floor at its corners. A monster that hasn't found anyone is now held
+still while nothing of it is in the leaves the player could see
+(`sv_phys.c`), the ones its entities are sent to the client from. From
+there it couldn't see the player either: QuakeC looks for the player only
+from a leaf the player could see. And none is held for a tenth of a second
+after a monster has spotted the player, the time QuakeC's `FindTarget`
+gives the others to wake. So a monster standing guard wakes as in id's
+Quake, but a patrol held out of sight doesn't walk into the player.
+`sv_holdunseen` chooses: 2, the default, holds both; 1 those standing
+guard; 0 none.
+
+Below ten frames a second the game moves on by a tenth of a second a
+frame, as id's Quake does, and so runs slower than real time.
+`host_maxsteps` lets a frame take up to four tenths, run as steps of a
+tenth each (`host.c`, as id's `FPS_20` did in twentieths), so that the
+game plays as it does at ten frames a second, nearer real time, at the
+cost of the game's work again for each step.
+
+With `host_framerate` set, as the benchmarks set it, the random numbers
+start afresh with each level (`sv_main.c`), and with each timedemo
+(`cl_demo.c`). Until the command line runs, Quake draws a random number
+each time round its main loop, and how many times that is depends on how
+fast the build starts. Starting afresh, every build plays the same game.
+
+## Sound
+
+Quake's mixer runs as on a PC, into a buffer in ST-RAM that the TT's DMA
+sound plays in a loop, 8-bit mono at 12517 Hz (`snd_tt.c`). Sounds are
+loaded as 8-bit. The mixer's two inner loops are assembly
+(`snd_mix_tt.S`). Each frame, whether each sound is out of earshot, as
+most of a level's torches are, is found in integers (`snd_dma.c`).
+
+## Memory
+
+The program and Quake's hunk go in TT-RAM, the two screens and the sound
+buffer in ST-RAM. The hunk takes the largest free block. A shareware level
+takes 5 to 6 MB of it, with its sounds and models (the `ttmem` command
+shows what each part takes), so 4 MB of TT-RAM is not enough. With 8 MB
+the hunk is 6.9 MB, and every level loads: the cache for sounds and models
+fills what a level leaves, and gives up the oldest when it needs room.
+With 16 MB the hunk is 15.4 MB, and the cache keeps every level's sounds
+and models with more than 5 MB to spare. The
+surface cache is 256 KB; with 16 MB it is 1 MB, and surfaces are made
+again less often. id's code made room for twice the planes a level has,
+and used half; TTQUAKE makes room for those it has (`model.c`).
+
+## The keyboard, mouse and joystick
+
+TOS's IKBD handler is replaced with one that reads the IKBD's packets
+(`in_tt.c`), as it is the only way to see a key let go. It keeps keys and
+buttons in a ring and adds up the mouse's moves, and hands them to Quake
+each frame. A joystick in port 1 acts as the arrow keys and Control.
+
+## Bugs of id's
+
+- `COM_FileBase` (`common.c`) looked back past the start of a name with no
+  `/`, such as `progs.dat`, and copied what came before it as well. GCC
+  keeps `progs.dat` as the end of a longer message, so the copy ran past
+  the end of `COM_LoadFile`'s buffer, over the frame pointer it had saved,
+  and loading a saved game crashed. It now stops at the start of the name,
+  and copies no more than its callers' 32 bytes.

@@ -1,0 +1,4 @@
+# Copyright (C) 2026 Neil Rackett
+# SPDX-License-Identifier: GPL-3.0-or-later
+# screenshots from demo1, timed: SHOT00-03 at frames 60, 160, 260 and 400
+-condebug

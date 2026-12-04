@@ -1,0 +1,24 @@
+# Copyright (C) 2026 Neil Rackett
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# hatari_tt.sh: sourced by test_hatari.sh and play_hatari.sh.
+#
+# Sets HERE (the project's folder), DATA (the folder holding ID1, the game
+# data), TOS, HATARI and HATARI_FLAGS, Hatari's options for the target TT:
+# TOS 3.06, 2 MB ST-RAM, 16 MB TT-RAM, VGA monitor, the 68030's caches and
+# its 68882, the CPU at 16 MHz. Hatari's 68030 is faster than a real TT's
+# at the same clock (it doesn't count every wait the TT's memory makes), so
+# 16 MHz under Hatari is closer to a real TT than 32 is.
+#
+# Environment: TOS (default: "tmp/tos/TOS 3.06 - UK.img"), HATARI (default:
+# hatari on the PATH, else the Mac app), CLOCK (the CPU's MHz; default 16),
+# TTRAM (MB of TT-RAM; default 16), STRAM (MB of ST-RAM; default 2), DATA
+# (default: tmp, where tmp/ID1 holds the game data).
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+DATA=${DATA:-$HERE/tmp}
+HATARI=${HATARI:-$(command -v hatari || echo /Applications/Hatari.app/Contents/MacOS/hatari)}
+TOS=${TOS:-$HERE/tmp/tos/TOS 3.06 - UK.img}
+[ -f "$TOS" ] || { echo "No TOS image at $TOS: set TOS to one (docs/building.md)." >&2; exit 1; }
+HATARI_FLAGS=(--tos "$TOS" --machine tt --memsize "${STRAM:-2}" --ttram "${TTRAM:-16}" --addr24 off
+  --fpu 68882 --mmu off --monitor vga --cpu-exact on --data-cache on --fast-boot on
+  --confirm-quit false --cpuclock "${CLOCK:-16}")

@@ -1,0 +1,304 @@
+# Working on TTQUAKE
+
+TTQUAKE is id Software's WinQuake, the software renderer, ported to the
+Atari TT and demade for it: the single player game, in TT low (320x480,
+256 colours), with the 3D view at half resolution. It is id's C with the
+TT's changes inside `#ifdef TTQUAKE`, drivers of its own (`src/*_tt.c`)
+and assembly for the hottest loops (`src/*_tt.S`). This file holds the
+rules and the lessons that the docs don't: read the docs for what things
+are.
+
+| For | Read |
+| --- | --- |
+| what it plays, controls, settings, running it on a TT | [docs/playing.md](docs/playing.md) |
+| getting the data, building, `make` | [docs/building.md](docs/building.md) |
+| what changed from id's Quake, file by file | [docs/how-it-works.md](docs/how-it-works.md) |
+| test scripts, TTQUAKE's commands, profiles | [docs/testing.md](docs/testing.md) |
+
+## Rules
+
+- **Commit or push only when Neil asks.** No `Co-Authored-By` trailer and
+  no attribution lines, in commits or pull requests.
+- **No game data in Git**: not `quake106.zip`, not `PAK0.PAK`, not a test
+  fixture or a demo. `dist/`, `build/` and `tmp/` are ignored for this
+  reason.
+- **Folders**: objects in `build/`; only what the TT needs in `dist/`
+  (`TTQUAKE.TOS`, and `PAK0.PAK` in `dist/ID1`); the download, the
+  unpacked data (`tmp/ID1`), test runs (`tmp/runs`) and TOS images
+  (`tmp/tos`) in `tmp/`. Nothing points at other checkouts on Neil's
+  computer.
+- **id's code stays id's**: change it inside `#ifdef TTQUAKE`, with id's
+  version in the `#else` where it replaces id's, so the two can be
+  compared. New files for the TT
+  end in `_tt`. A switch to put id's C back in place of an assembly
+  routine is `TT_C...` (`TT_CSPANS`, `TT_CSURF`, `TT_CEDGE`, `TT_CFACE`,
+  `TT_CPOLY`, `TT_CHULL`).
+- **Headers**: code, scripts and workflows start with
+  `Copyright (C) 2026 Neil Rackett` and
+  `SPDX-License-Identifier: GPL-3.0-or-later`. A file based on id's says
+  so, with id's copyright and GPL-2.0-or-later. An id file with
+  substantial changes keeps id's notice, under a header of Neil's for
+  "the TTQUAKE changes". Markdown files have no header.
+- **Docs wording**:
+  - Leave Hatari's speed against a real TT out of the docs, and any
+    figures estimated from it, `tools/fpucost.py`'s included. Real-TT
+    numbers go in only once measured on Neil's TT.
+  - Write as the rest of the docs do: plain British English, short
+    sentences, no marketing.
+
+## Build
+
+```
+./build.sh                       # fetch and unpack the shareware data, then compile
+STCMD_NO_TTY=1 stcmd make        # compile dist/TTQUAKE.TOS only (agents, CI)
+```
+
+gcc 13 `m68k-atari-mintelf` with mintlib, through `stcmd`
+([atarist-toolkit-docker](https://github.com/neilrackett/atarist-toolkit-docker)),
+`-m68020-60 -mtune=68030 -O2`. Keep the build free of warnings. `make`
+doesn't see a change of `OPTFLAGS`: `make clean` first. `host.c` and
+`host_cmd.c` both print the time they were built: compiled in the same
+second, the linker keeps one copy, and a second apart, two, which makes
+the program 28 bytes longer and moves its data. Compare builds by their
+code, not their size.
+
+## Test
+
+`tools/test_hatari.sh NAME SCRIPT [SECONDS]` runs a script headless; the
+console is `tmp/runs/NAME/hd/ID1/QCONSOLE.LOG`. Hatari runs as a TT with
+its CPU at 16 MHz, 2 MB ST-RAM and 16 MB TT-RAM (`tools/hatari_tt.sh`);
+keep timings at 16 MHz, so they compare.
+
+**Before keeping a change to the renderer**, run `shots` and compare its
+PNGs with a build known to be right (`docs/testing.md`). Fixed point moves
+the odd texel; anything else is a bug.
+
+**Timing**: `demo1` (a timedemo) and `play` (`ttbench`). A run is
+deterministic: the same build gives the same time every run. With
+`host_framerate` set, as `play` sets it, every build also plays the same
+game: each frame takes the same time, `Host_Frame` draws no random number
+of its own, and the random numbers start afresh when the level loads
+(`SV_SpawnServer`). Anything that draws a random number a number of times
+that depends on how fast the build runs (the mixer's start offset did)
+breaks that. A test's `.cfg` becomes `AUTOEXEC.CFG` and runs before the
+command line, so a test that loads a map there sets `host_framerate` at
+its top. Hatari's time leaves out most of what the 68882 and the
+68030's long multiplies and divides cost, so judge a change by
+`tools/fpucost.py` on a `PROF=1` run of `demo1`, or of `play` for the
+game, not by Hatari's frames a second alone.
+
+## The 68030: lessons
+
+- **The 68882 is the cost Hatari hides.** It takes tens of clocks for each
+  operation (a multiply about 70, a divide about 100, a sine hundreds), and
+  Hatari counts only its bus cycles. The 68030's `muls.l` takes about 44
+  clocks and `divs.l` about 90, and Hatari counts about 5. A change that
+  Hatari shows as no faster can be well worth having on a TT, and the
+  other way round: price it with `fpucost.py`.
+- **Integers, in the formats the code already uses.** Vertices are kept in
+  eighths of a unit (`ipos`, `Mod_VertFixed`); the view's rows in 1.12
+  (`r_imat`); view space in 2^-15 units; u in 12.20, v in 16.16; 1/z as
+  2^39 / z. Clip distances are 64-bit products with the frustum's normals
+  in 1.14. `(long long)a * b` compiles to one `muls.l` with a 64-bit
+  result; a 64/32 divide is inline `divs.l`, with `bvc` to catch overflow
+  and saturate (`R_Div64`). 16-bit multiplies (`muls.w`) are cheaper still,
+  where the values fit: cast both operands to `short`.
+- **Once a frame, not once a use.** A vertex is projected once for each
+  `r_vertstamp` (a frame, or a brush model's transform), and remembers its
+  sides of the frustum (`dmask`). A plane's 1/z gradients are kept in the
+  plane (`R_PlaneZi`), and a texinfo's axes in view space in the texinfo
+  (`D_CalcGradients`). `R_TransformFrustum` and `R_FrustumDists` move the
+  stamp on: anything that changes `modelorg` or the view must call one.
+- **Only what is drawn.** About 55 surfaces a frame are drawn in demo1,
+  far fewer than the faces the edge code sees. Each world face's box is
+  checked against the view before its edges (`R_BoxClip`): 226 faces a
+  frame went to `R_RenderFace` and 114 of them made no edge; now 116 go
+  and 4 make none. A world surface's
+  1/z gradients wait (`zilater`, `R_SurfZi`) until `D_DrawSurfaces` draws
+  it or `R_BmodelInFront` compares a brush model's surface with it; both
+  run under the world's transform. A brush model's are made at once, as
+  its transform is gone by then.
+- **GCC and floats**: a function that keeps a float in a register across a
+  call saves and restores the FPU's registers with `fmovem`, which costs
+  more than the work in a short function. Put the float work in a
+  `noinline` helper of its own (`R_FixSetup`, `R_VDistSet`, `R_NodeSide`).
+- **The 256-byte caches.** A long C path misses the instruction cache all
+  the way; `tools/funcstat.py` shows the misses. The inner loops are
+  assembly, short, with their variables in registers: GCC kept span_p and
+  the like in memory and called a function for each edge.
+- **Where code lands moves its time.** Moving the code (a function added
+  before it, or aligned to the cache's 16-byte lines) changes the total by
+  up to 1% in either direction, and aligning GCC's functions to 16 bytes
+  made it slower overall. So each assembly file starts on a cache line of
+  its own (`.balign 16`), `TT_PAD` bytes in, and a change to the C before
+  it no longer moves its loops. demo1 was timed with each file at each of
+  the eight places (0 to 14): 4 was best for the spans and 12 for the
+  edges; for c2p, the surface blocks, the alias spans and a face's edges
+  (`r_draw_tt.S`) no place was clearly better, so they take 0, as do the
+  sound and the hull test, which weren't timed. The C still moves: a
+  change worth less than about 1% to it can't be told from where it
+  happens to land.
+- **Spans** (`d_scan_tt.S`): perspective every 16 pixels. A span's set-up
+  took longer than its pixels, so the row terms carry from one span to the
+  next (a surface's spans come a row apart, bottom up), and the last
+  segment's steps multiply by a table of reciprocals. Where Z is the same
+  along the row (`G_ZU` 0: floors and ceilings, the view not rolled), a
+  span longer than 16 takes one step from end to end, and its z buffer is
+  a fill: about a fifth of the spans in `play`. The pixels themselves are
+  the texel reads, which miss the data cache most of the time.
+- **The surface's gradients** (`D_DrawSurfSpans`) are floats, about a
+  hundred FPU instructions a surface: half what `D_CalcGradients` and
+  `D_DrawSpans8` took, as what is the same for a texinfo is made once
+  (`D_TexinfoView`). Doing the scaling and conversion in integers, on the
+  floats' bits, took as long as the 68882 had: its range is wide, and the
+  68030's instructions to follow it were many. The 68882 isn't slow next
+  to integer code that has to do its work.
+- **Brush models that don't turn** (nearly all) take `R_FrustumDists`
+  instead of `R_TransformFrustum`, before and after; `D_DrawSurfaces` does
+  the same.
+- **The alias models' transform** is made once, in `R_AliasCheckBBox`, and
+  kept for `R_AliasDrawModel` (`alias_setent`). The view model never goes
+  through the bounding box check, so it is made afresh.
+- **Particles**: `R_PartSkip` thins them where they are made;
+  `R_RocketTrail` steps further instead. They are made in floats, by id's
+  code, and moved and drawn in fixed point: a particle is converted the
+  first time it is drawn (`fresh`), into unions with the floats, and
+  `D_DrawParticle` projects it with `muls.l` and `divs.l`. Fields of their
+  own took 72 KB of the hunk for the 2048 particles.
+- **Which side of an axial plane** needs no 68882. A float's bits, with
+  the sign folded in (`Q_FORDER`, mathlib.h), order as the float does, so
+  a compare of two ints finds it. Most of the BSP's and the hulls' planes
+  are axial: `Mod_PointInLeaf`, `BOX_ON_PLANE_SIDE`,
+  `SV_RecursiveHullCheck`, `R_LightPoint`'s walk and
+  `SV_HullPointContents` (`world_tt.S`) take this path, and use the 68882
+  only for a slanted plane or a plane that splits a trace. The hull test
+  tries a slanted plane in integers too (`hull->iplanes`, 16-bit
+  multiplies), and leaves it to the 68882 only within a unit of the plane,
+  where the rounding could get the side wrong: a few times a frame.
+- **The game** costs nothing in demo1, as a timedemo runs no server, but
+  in `play` it is a good part of a frame: the QuakeC VM
+  (`PR_ExecuteProgram`), the physics' traces through the hulls, and the
+  monsters' moves. Profile `play`, not demo1, for a change to it
+  (`docs/testing.md`, `PROFSTART`). A change to the game must leave it
+  playing as id's C does. To show that, log a hash of every edict's fields
+  and of `pr_globals` each server frame (at the end of `SV_Physics`), in
+  the change's build and in one with id's C (its `#else`, or a `TT_C...`
+  switch), and compare the logs of `play` and `levels`: as every build
+  plays the same game, they must match frame for frame. Run both with
+  `sv_holdunseen 0`, as holding monsters changes the game (below). Hash
+  the fields by `pr_fielddefs` and `pr_globaldefs`, and a string by what
+  it says, not its offset: some are offsets of the engine's own memory
+  (the world's model name, `mapname`), which moves between builds of
+  different sizes. Pointers (the edicts' `area` links) differ too: leave
+  them out. Where a routine stands alone, check it against id's C on
+  every call as well: the hull test (`world_tt.S`) was, in `play` and
+  `levels`. The monsters ask for their leaf each time they think
+  (`PF_checkclient`), so it is kept in the edict until they move.
+- **Monsters out of sight** were most of the game's time in `play`: the
+  game took 75 ms a frame (`fpucost.py`) with id's code, and 25 with
+  `sv_holdunseen 2`, within a millisecond of a build with every monster
+  frozen. Those on patrol cost the most, as they walk every tenth of a
+  second; those standing guard think as often, to look for the player.
+  `sv_holdunseen` holds a monster that hasn't found anyone while none of
+  the leaves it touches is in the player's sight (`SV_FatPVS`, as
+  `SV_WriteEntitiesToClient` sends from): with 2, guards and patrols; with
+  1, guards only, which saved a quarter as much. A held monster couldn't
+  have seen the player (`PF_checkclient` tests fewer leaves), and none is
+  held for a tenth of a second after a monster has spotted the player
+  (`sight_entity_time`), so that those near it wake. With 1 the monsters
+  wake as in id's Quake: in 300 frames of E1M2 and E1M3 the same monsters
+  hunted the player at each step. With 2 a patrol that would have walked
+  into sight doesn't (E1M3's), so 2, the default, changes the game a
+  little, and saves most where there are patrols: Hatari's time for E1M3
+  fell by a quarter, for E1M2 by a sixth.
+- **The QuakeC interpreter** runs about 700 statements a frame in `play`,
+  and its time is the instruction cache's misses: each statement jumps to
+  code that isn't in the cache, and each instruction of the loop's head
+  takes 9 to 13 clocks in Hatari. Its simple statements in assembly
+  (arithmetic, compares, loads, stores, jumps, handing calls and returns
+  back to the C) made no difference: QuakeC calls so often that each run
+  of them was three or four statements, and the assembly missed the cache
+  as the C did. Don't try it again without the calls and returns.
+- **Sound** is mixed into an 8 KB ring in ST-RAM that the DMA loops over;
+  the mixer's cost grows with the time a frame takes, so it falls as the
+  frame rate rises.
+- **Light styles**: an animated style changes every tenth of a second of
+  the game, which is every frame of `play`, and each surface it lights is
+  made again: 942 surfaces were made in `play`'s 100 frames, 391 with the
+  styles held. `r_flatlightstyles 1` (the default) holds each at its
+  average; `shots` sets it 0, so that it compares the renderer with id's.
+- **The gun**: no monster is in view in `play`'s 100 frames, so its
+  models' time is the view model's: about 80 triangles a frame reach the
+  back-face test, 30 are drawn, and 34 go through id's clipper first, 24
+  of them for the near plane. `r_drawviewmodel 0` is the largest single
+  setting.
+- **Where a frame of `play` goes** (`fpucost.py`, by object file, 333 ms
+  in all): the world's spans and z buffer 33%, its BSP, edges and set-up
+  30%, the 2D and c2p 10%, the gun 9%, the game 8%, sound 3%, the surface
+  cache 2%. With every setting at its fastest (`viewsize 80`, no gun,
+  scanlines, `d_mipcap 1`, steady lights, `-sndspeed 6258`) a frame takes
+  262 ms, 79% of the default's. Each on its own saves: no gun 9.6%,
+  `viewsize 80` 7.1% (90, 3.8%), scanlines 2.5%, 6258 Hz 1.7%,
+  `d_mipcap 1` 1.1%. A build whose world spans, z buffer and view c2p
+  did nothing (to find the bound) still took 188 ms: its BSP, edges and
+  set-up alone, 99 ms, are all that 10 frames a second allow, and the
+  gun (30) and the game (25) come on top.
+- **The edges missed the instruction cache**: each went through
+  `R_RenderFace`, `R_ClipEdge`, the projection and `R_EmitEdge`, several
+  KB of C, so every instruction after a call back missed. A world face
+  with no planes to clip against (two edges in three in `play`) now takes
+  `R_FaceEdges` (`r_draw_tt.S`), its state in registers, and calls back
+  only to project a vertex: 1.2% of `play`, 1.1% of demo1. The edge
+  itself was not much of the time: what is left of the BSP, edges and
+  set-up is spread over twenty functions and more, the largest
+  (`R_BoxClip`, its 16-bit multiplies) a tenth of it. Deciding most of
+  its planes with a bound from the box's sizes, without three of the six
+  multiplies, made it slower in Hatari's count, where `muls.w` costs
+  little; on a TT it might not be.
+- **The game in real time** takes several of its steps for each frame
+  drawn: `host_maxsteps` (default 1, id's tenth of a second) lets a frame
+  move the game on by up to four tenths, in steps of a tenth. With the
+  monsters out of sight held, a step costs about 24 ms of `play`
+  (`host_framerate 0.2` and `0.4`: the game 48 and 97 ms a frame, against
+  25), so 4 keeps real time at about 405 ms a frame, against 333 in slow
+  motion. Before the monsters were held, a step cost 71 ms. The default
+  stays at 1: each frame shows a tenth of a second of the game, as at 10
+  frames a second, where in real time a monster moves four times as far
+  between frames.
+
+## Memory
+
+A level takes 2.4 to 4.2 MB of the hunk's low end (E1M7 the least, E1M4
+the most), about 0.43 MB of its high end (the surface cache among it), and
+1 to 2 MB of the cache for sounds and models (`tests/mem.txt`, `ttmem`).
+With 4 MB of TT-RAM only about 2.8 MB is free, against the 5.3 MB minimum,
+and 1.8 MB of ST-RAM, 1.5 MB once the screens are made: 4.2 MB in both.
+All but E1M7 and E1M8 take 4.3 to 4.6 MB of the hunk before any sound or
+model. Of E1M4's 2.6 MB of world, the vertices are 632 KB (76 bytes each,
+for the projection kept a frame), the faces 465 KB, the textures 440 KB
+and the light 205 KB; the edicts are 535 KB and the QuakeC 413 KB. Doing
+without the textures' largest mips would save 0.3 to 0.4 MB, which still
+leaves too little for the cache.
+Quake reads a map whole into the hunk's temporary space before it unpacks
+it (1.4 MB for `start`), and that peak sets the 5.3 MB minimum: a 5.0 MB
+hunk can't load `start`. A build that read the map a lump at a time, kept
+a second hunk in ST-RAM (the QuakeC, the edicts, the textures and the
+light, and the cache above them), each hunk spilling into the other, and
+left out the textures' largest mips still couldn't load `start` with 2 MB
+of ST-RAM and 4 MB of TT-RAM: 2789K of TT-RAM and 1403K of ST-RAM were
+used to the last few hundred bytes, before any model or sound. It would
+take about 0.8 MB more, from fewer edicts, a smaller surface cache, one
+screen, a smaller stack, fewer particles and sockets, and vertices without
+their projection, to load every level and leave the cache room for a few
+models and sounds.
+With 8 MB (`TTRAM=8`) the hunk is 6.9 MB, and `tests/mem.txt` loads every
+level, the cache filling what each leaves, with 40 to 420 KB free: what
+the cache leaves, which depends on what it kept from the levels before.
+With 16 MB the surface cache is 1 MB, not 256 KB (`vid_tt.c`), the hunk
+is 15.4 MB, and `tests/mem.txt` loads every level with 5.1 to 7.7 MB
+free: the cache keeps every level's sounds and models.
+
+## On the real TT
+
+TTQUAKE has been run in Hatari only. Nothing has been measured on Neil's
+TT yet.

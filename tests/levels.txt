@@ -1,0 +1,5 @@
+# Copyright (C) 2026 Neil Rackett
+# SPDX-License-Identifier: GPL-3.0-or-later
+# view sizes, the console, a change of level, and dying and starting the
+# level again, with a screenshot of each: levels.cfg
+-condebug

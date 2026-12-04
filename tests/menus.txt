@@ -1,0 +1,4 @@
+# Copyright (C) 2026 Neil Rackett
+# SPDX-License-Identifier: GPL-3.0-or-later
+# opens each menu in E1M1 and takes a screenshot of it: menus.cfg
+-condebug

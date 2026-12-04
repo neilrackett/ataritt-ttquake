@@ -1,0 +1,9 @@
+# Copyright (C) 2026 Neil Rackett
+# SPDX-License-Identifier: GPL-3.0-or-later
+# 100 frames of play in E1M1, walking and turning (ttbench): the same
+# frames in every build, as host_framerate fixes each frame's time
+-condebug
++host_framerate 0.1
++map e1m1
++god
++ttbench 100 quit

@@ -1,0 +1,128 @@
+# Playing TTQUAKE
+
+TTQUAKE plays the data of shareware Quake 1.06: `PAK0.PAK`, which
+`build.sh` downloads and puts in `dist/ID1` ([building](building.md)).
+
+## What it plays
+
+- The shareware episode, Dimension of the Doomed: the start map, where
+  you choose the skill, and the episode's eight levels, E1M1 to E1M8.
+- Its monsters, weapons, items, doors, lifts and secrets, run by the
+  game's own QuakeC, as on a PC.
+- Its sound effects and ambient sounds.
+- The demos on the title screen.
+- The console, and Quake's menus and settings.
+
+The registered game's `PAK1.PAK`, copied into `ID1` beside `PAK0.PAK`,
+should load as on a PC, but has not been tried.
+
+## What it leaves out
+
+These are the compromises the TT needs, and they are deliberate:
+
+- The 3D view is drawn at half the resolution of the screen, at most
+  160x120, each pixel two screen pixels wide and four high. The status
+  bar, menus, console and messages are drawn at 320x240, each pixel two
+  screen lines high.
+- Sound is 8-bit mono at 12517 Hz.
+- Particles (blood, sparks, explosions, trails) are thinned out: one in
+  two is drawn, and the setting `r_particles` changes that (see below).
+- A weapon's flash lights the weapon and the monsters near it, but not the
+  walls: lighting them meant making their lit textures again, twice, each
+  time you fired. Explosions and rockets still light the walls. The
+  setting `r_muzzlelight` puts the flash back on the walls.
+- Lights that flicker or pulse stay at their average brightness. Each
+  time one changed, the lit textures of the walls it lights were made
+  again: in E1M1, most of the textures made. The setting
+  `r_flatlightstyles 0` animates them again.
+- When the TT draws fewer than ten frames a second, the game runs slower
+  than on a PC. Quake moves it on by at most a tenth of a second a frame,
+  as id's Quake does, so the monsters, their missiles and you all move at
+  the speed the TT draws them, and each frame shows as much of the game
+  as it would at ten frames a second. The setting `host_maxsteps` lets
+  the game move on by up to four tenths a frame, in steps of a tenth:
+  real time, down to two and a half frames a second. Each step adds the
+  game's work again, so the frames come a little further apart, and the
+  monsters move further between them, leaving you less time to answer.
+- A monster that hasn't found you holds still while it is out of your
+  sight: it doesn't stand guard or walk its patrol where you couldn't see
+  it. It wakes as in id's Quake when it could see you, or when a monster
+  near it does, but a patrol doesn't walk into you from out of sight.
+  Moving the monsters you can't see took a good part of the game's time.
+  The setting `sv_holdunseen` changes which monsters are held.
+- No multiplayer: the network and the multiplayer menu do nothing.
+- No CD music: the shareware episode has none.
+- No video modes menu: TT low is the only mode.
+
+## Controls
+
+Quake's own keys, as its `default.cfg` binds them, with these for the TT:
+
+| Input | Action |
+| --- | --- |
+| Up and down | Move forward and back |
+| Left and right | Turn |
+| `,` and `.` | Strafe left and right |
+| Alt | Strafe while held |
+| Shift | Run |
+| Control | Fire |
+| Space, Return | Jump |
+| `1` to `8` | Choose a weapon |
+| `/` | The next weapon |
+| `a` and `z` | Look up and down |
+| `d` and `c` | Swim up and down |
+| Tab | Scores |
+| `-` and `=` | Make the view smaller or larger |
+| `` ` `` | The console |
+| Esc | Menu |
+| F1, F2, F3, F4 | Help, Save, Load, Options |
+| F6, F9 | Quicksave, Quickload |
+| F10 | Quit |
+| Help | Zoom in and out (Quake's F11) |
+| Undo | Pause |
+| Keypad `(`, `)`, `/` | Page Up, Page Down, End (look up, look down, centre the view) |
+| Keypad `8`, `4`, `6`, `2` | The arrow keys |
+| Left mouse button | Fire |
+| Right mouse button | Move forward |
+
+Moving the mouse turns you, and moves you forward and back; with `\`
+held, it looks up and down instead. A joystick in port 1 moves and turns
+as the arrow keys do, and its button fires. The Options menu changes the keys, and Quake keeps
+them in `ID1/CONFIG.CFG`.
+
+## Settings
+
+Type these in the console, or put them in `ID1/AUTOEXEC.CFG`:
+
+| Setting | What it does |
+| --- | --- |
+| `viewsize 30` to `120` | The view's size, as `-` and `=` change it. Up to 100 the status bar shows with the inventory above it, at 110 without it, and at 120 neither shows. A smaller view is faster. |
+| `r_particles 0` to `4` | Draws one particle in that many: 1 draws them all, 2 (the default) half, 0 none. Fewer is faster in a fight. |
+| `r_muzzlelight 0` or `1` | 1 lets a weapon's flash light the walls, as in id's Quake; 0 (the default) lights only the models. 1 is slower each time you fire. |
+| `r_flatlightstyles 0` or `1` | 1 (the default) holds a light that flickers or pulses at its average brightness; 0 animates it, as id's Quake does, which is slower where there are such lights. |
+| `r_drawviewmodel 0` or `1` | 0 leaves out the weapon in your hands, which is faster; the status bar still shows which you hold. |
+| `host_maxsteps 1` to `4` | How far the game may move on for each frame drawn, in tenths of a second. 1 (the default) plays in slow motion below ten frames a second, as id's Quake does; 2 to 4 nearer real time, with a few fewer frames a second. |
+| `sv_holdunseen 0` to `2` | Which monsters hold still while out of your sight, until they find you: 2 (the default) those standing guard and those on patrol; 1 those standing guard only, which then wake just as in id's Quake; 0 none, as id's Quake. A lower setting is slower. |
+| `vid_scanlines 0` or `1` | 1 draws every other line of the screen and leaves the rest black, as a 15 kHz monitor shows a picture: darker, but half the writes to the screen, which is faster. |
+| `volume 0` to `1` | The sound effects' volume. |
+
+Start TTQUAKE with `-nosound` for no sound at all, and `-sndspeed 6258` for
+sound at 6258 Hz, which takes less of the 68030's time. A program can't be
+given a command line when it's a `.TOS`: rename it `TTQUAKE.TTP`, or put
+the words in a file called `ARGS.TXT` beside it.
+
+## On the TT
+
+- A TT030 with its 68882, TOS 3.06, 2 MB of ST-RAM and 8 MB or more of
+  TT-RAM.
+  The program and Quake's memory go in TT-RAM; the screens and the sound's
+  buffer in ST-RAM.
+- Quake takes the largest block of free memory, less 96 KB, or as many MB
+  as `-mem` says. It needs at least 5.3 MB, and a level takes 5 to 6 MB,
+  with its sounds and models. With 8 MB of TT-RAM, every level of the
+  shareware episode loads in Hatari; with 16 MB, each loads with more
+  than 5 MB to spare; with 4 MB, none does.
+- It needs the TT's own video, a VGA monitor for TT low, and a 68030, and
+  stops with a message on any other machine.
+- Saved games and `CONFIG.CFG` go in `ID1`, so the folder must be on a
+  disk you can write to.

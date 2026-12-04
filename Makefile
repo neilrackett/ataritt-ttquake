@@ -1,0 +1,94 @@
+# Copyright (C) 2026 Neil Rackett
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# TTQUAKE: Quake for the Atari TT.
+#
+#   make           dist/TTQUAKE.TOS
+#   make clean     removes build/ and the program (not the game data)
+#   make play      plays it in a Hatari window (tools/play_hatari.sh)
+#   make test TEST=tests/demo1.txt
+#                  a test script headless in Hatari (tools/test_hatari.sh)
+#
+# Built with the gcc 13 mintelf cross compiler from atarist-toolkit-docker.
+# Run on the host, this Makefile runs the build in the toolkit through
+# stcmd (STCMD_NO_TTY=1 stcmd make does the same by hand). Sources are in
+# src/, objects in build/, the program in dist/ beside the ID1 folder that
+# holds the game data you copy in.
+
+CC := m68k-atari-mintelf-gcc
+NM := m68k-atari-mintelf-nm
+
+.DEFAULT_GOAL := all
+.PHONY: all clean play test
+
+TEST ?= tests/demo1.txt
+
+# In Hatari, on the host: each builds first
+play: all
+	tools/play_hatari.sh
+
+test: all
+	tools/test_hatari.sh $(or $(NAME),$(basename $(notdir $(TEST)))) $(TEST)
+
+ifeq ($(shell command -v $(CC) 2>/dev/null),)
+
+# Not in the toolchain container: run the build there
+export STCMD_NO_TTY = 1
+export STCMD_QUIET = 1
+all clean:
+	stcmd make $(MAKEOVERRIDES) $@
+
+else
+
+# The TT's 68030 and 68882: the 68020-60 libraries use the FPU, as Quake's
+# floating point needs. No frame pointer: a6 is one more register.
+CFLAGS := -m68020-60 -mtune=68030 -O2 -fomit-frame-pointer -fno-strict-aliasing -fcommon \
+	-std=gnu99 -Wall -Wno-unused-variable -Wno-unused-but-set-variable \
+	-Wno-pointer-sign -Wno-missing-braces -Wno-dangling-else \
+	-Wno-unused-function -Wno-maybe-uninitialized -Wno-stringop-truncation \
+	-Wno-format-overflow -Wno-misleading-indentation -Wno-char-subscripts \
+	-Wno-parentheses -Wno-array-bounds -Wno-stringop-overflow \
+	-Wno-format-truncation -Wno-restrict -Wno-unused-value -Wno-dangling-pointer \
+	-Wno-array-parameter -Wno-trigraphs \
+	-DTTQUAKE $(OPTFLAGS)
+ASFLAGS := -m68020-60 -mtune=68030 -DTTQUAKE $(OPTFLAGS)
+
+# id's engine
+QUAKE := cl_demo cl_input cl_main cl_parse cl_tent chase cmd common console \
+	crc cvar draw d_edge d_fill d_init d_modech d_part d_polyse d_scan d_sky \
+	d_sprite d_surf d_vars d_zpoint host host_cmd keys menu mathlib model \
+	net_loop net_main net_none net_vcr nonintel pr_cmds pr_edict pr_exec r_aclip \
+	r_alias r_bsp r_light r_draw r_efrag r_edge r_misc r_main r_sky r_sprite \
+	r_surf r_part r_vars screen sbar sv_main sv_phys sv_move sv_user zone \
+	view wad world snd_dma snd_mem snd_mix cd_null
+# the TT's own
+TT := sys_tt vid_tt in_tt snd_tt
+TTASM := c2p_tt d_polyse_tt d_scan_tt r_edge_tt r_surf_tt snd_mix_tt world_tt \
+	r_draw_tt
+
+OBJ := $(QUAKE:%=build/%.o) $(TT:%=build/%.o) $(TTASM:%=build/%.o)
+HDR := $(wildcard src/*.h)
+
+all: dist/TTQUAKE.TOS
+
+dist/TTQUAKE.TOS: $(OBJ)
+	mkdir -p dist
+	$(CC) $(CFLAGS) -o $@ $(OBJ) -lm
+
+build/%.o: src/%.c $(HDR) Makefile
+	mkdir -p build
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+build/%.o: src/%.S Makefile
+	mkdir -p build
+	$(CC) $(ASFLAGS) -c -o $@ $<
+
+# Assembly listings on demand, e.g. stcmd make build/d_scan.s
+build/%.s: src/%.c $(HDR)
+	mkdir -p build
+	$(CC) $(CFLAGS) -S -fverbose-asm -o $@ $<
+
+clean:
+	rm -rf build dist/TTQUAKE.TOS
+
+endif

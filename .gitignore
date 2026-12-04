@@ -1,0 +1,12 @@
+# Copyright (C) 2026 Neil Rackett
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# what the TT needs: the program, and the game data you copy in yourself,
+# which is id Software's
+dist/
+# the objects
+build/
+# the shareware download, TOS images and test runs
+tmp/
+__pycache__/
+.DS_Store
