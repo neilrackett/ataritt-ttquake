@@ -211,11 +211,17 @@ fast the build starts. Starting afresh, every build plays the same game.
 
 ## Sound
 
-Quake's mixer runs as on a PC, into a buffer in ST-RAM that the TT's DMA
-sound plays in a loop, 8-bit mono at 12517 Hz (`snd_tt.c`). Sounds are
-loaded as 8-bit. The mixer's two inner loops are assembly
+Quake's mixer runs as on a PC, into a 16 KB buffer in ST-RAM that the
+TT's DMA sound plays in a loop, 8-bit mono at 12517 Hz (`snd_tt.c`). Sounds
+are loaded as 8-bit. The mixer's two inner loops are assembly
 (`snd_mix_tt.S`). Each frame, whether each sound is out of earshot, as
 most of a level's torches are, is found in integers (`snd_dma.c`).
+
+id's mixer kept a tenth of a second ahead of what the DMA plays. At a few
+frames a second its updates come further apart than that, and the DMA
+would play what was left in the buffer from its last time round. So the
+mixer keeps ahead by a quarter more than the longest recent wait between
+its updates, and a 32nd of a second (`snd_dma.c`).
 
 ## Memory
 

@@ -945,7 +945,29 @@ void S_Update_(void)
 	}
 
 // mix ahead of current position
+#ifdef TTQUAKE
+	{
+		// TTQUAKE: at a few frames a second the updates come further apart
+		// than id's 0.1 seconds, and the DMA played what its last pass
+		// left in the ring. Mix ahead by a quarter more than the longest
+		// recent wait between updates, and a 32nd of a second.
+		static int	lastsoundtime, maxgap;
+		int			gap = soundtime - lastsoundtime, ahead;
+
+		lastsoundtime = soundtime;
+		if (gap < 0 || gap > shm->samples)
+			gap = 0;			// a new start, or a wrap missed
+		maxgap -= maxgap >> 4;
+		if (gap > maxgap)
+			maxgap = gap;
+		ahead = maxgap + (maxgap >> 2) + (shm->speed >> 5);
+		if (ahead < _snd_mixahead.value * shm->speed)
+			ahead = _snd_mixahead.value * shm->speed;
+		endtime = soundtime + ahead;
+	}
+#else
 	endtime = soundtime + _snd_mixahead.value * shm->speed;
+#endif
 	samps = shm->samples >> (shm->channels-1);
 	if (endtime - soundtime > samps)
 		endtime = soundtime + samps;

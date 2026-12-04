@@ -219,9 +219,19 @@ game, not by Hatari's frames a second alone.
   back to the C) made no difference: QuakeC calls so often that each run
   of them was three or four statements, and the assembly missed the cache
   as the C did. Don't try it again without the calls and returns.
-- **Sound** is mixed into an 8 KB ring in ST-RAM that the DMA loops over;
-  the mixer's cost grows with the time a frame takes, so it falls as the
-  frame rate rises.
+- **Sound** is mixed into a 16 KB ring in ST-RAM (1.3 seconds) that the
+  DMA loops over; the mixer's cost grows with the time a frame takes, so
+  it falls as the frame rate rises. id's mixer kept 0.1 seconds ahead of
+  the DMA (`_snd_mixahead`). Even with the renderer's extra updates
+  (`S_ExtraUpdate`), the waits between updates at two or three frames a
+  second were longer, and the DMA played what its last pass had left in
+  the ring: it sounded like noise, and a recording of demo1 repeated
+  itself at the ring's length (8 KB then, 0.654 seconds). `S_Update_` now
+  mixes ahead by a quarter more than the longest recent wait, and a 32nd
+  of a second, so a sound starts about a quarter of a wait late. It cost
+  1.3 ms a frame of `play`. To check the sound, record a run (Hatari's
+  `--avirecord`) and look for repeats at the ring's length, or for a
+  sample from PAK0 in its spectrum.
 - **Light styles**: an animated style changes every tenth of a second of
   the game, which is every frame of `play`, and each surface it lights is
   made again: 942 surfaces were made in `play`'s 100 frames, 391 with the

@@ -25,7 +25,7 @@
 #define DMA_MODE	(*(volatile unsigned char *)0xFFFF8921L)
 
 #define DMA_MONO	0x80
-#define BUFFER_BYTES	8192	// a power of two, as the mixer wraps with a mask
+#define BUFFER_BYTES	16384	// a power of two, as the mixer wraps with a mask
 
 static unsigned char *dma_buffer;
 static int playing;
