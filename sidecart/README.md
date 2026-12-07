@@ -113,6 +113,35 @@ cartridge (`SC_BusBegin` and `SC_BusEnd`).
 | `scinfo` | The Multi-device's state: its version, the pack, errors, and the last frame's counts and times. |
 | `-nosidecart` | On the command line: don't look for it. |
 
+## Trying it on a TT
+
+Put these words in `ARGS.TXT` beside `TTQUAKE.TOS`, to log the console to
+`ID1/QCONSOLE.LOG` and time `demo1`:
+
+```
+-condebug +sc_stats 1 +timedemo demo1
+```
+
+`-condebug +sc_stats 1` alone logs a game as you play it. In the log:
+
+- `SidecarT: TTQUAKE Accelerator <version> draws the view`: it was found.
+- `SidecarT: maps/e1m3.bsp, 991 KB, ... sent in 19.6 s`: the level's
+  pack, and how long it took to make and send.
+- Every 100 frames, `SidecarT: 100 frames in ... ms; ... ms waiting,
+  ... us drawing and ... words sent a frame`: the time the TT waited
+  for the Multi-device, and the RP2040's own time to draw a frame. If
+  the TT waits, the RP2040 sets the frame rate; if not, the TT does.
+- The line after: the most edges, surfaces and particles in a frame, and
+  what ran out (`overflows`, in hex: 1 edges, 2 surfaces, 8 the surface
+  cache, 10 a model's pose, 20 particles).
+- `SidecarT: ...; the TT draws the view`: it gave up, and why.
+
+`scinfo` in the console shows the same for the last frame. With
+`-nosidecart`, the same run times the TT's own drawing. The ROTT
+Accelerator's `PINGTEST.TOS` and `UPTEST.TOS` (in `atarist-rott`) test the
+cartridge's commands and time copying a view of this size, in TT low,
+with its own firmware.
+
 ## Limits
 
 The RP2040 has 192 KB of RAM for everything, and the cartridge window's
