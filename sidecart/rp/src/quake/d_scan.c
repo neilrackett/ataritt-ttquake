@@ -169,7 +169,7 @@ void R_FAST(D_DrawSpans16)(espan_t *pspan) {
 
 static inline int D_ZiInt(float zi) {
   /* 1/z as 1.31; a surface nearer than a unit saturates */
-  const float f = zi * (float)0x8000 * (float)0x10000;
+  const float f = zi * 2147483648.0f; /* 0x8000 * 0x10000, in one */
   if (f >= 2147483520.0f) return 0x7FFFFF80;
   if (f <= -2147483520.0f) return -0x7FFFFF80;
   return (int)f;
@@ -470,12 +470,16 @@ void D_DrawSurfaces(void) {
       continue;
     }
 
+    bool turned = false;
     if (s->insubmodel) {
-      /* the bmodel's rotation */
+      /* the bmodel's rotation: one that doesn't turn (nearly all) leaves
+       * the view's axes as they are */
       currententity = &r_ents[s->ent];
       VectorSubtract(r_origin, currententity->origin, local_modelorg);
       TransformVector(local_modelorg, transformed_modelorg);
-      R_RotateBmodel();
+      turned = currententity->angles[0] || currententity->angles[1] ||
+               currententity->angles[2];
+      if (turned) R_RotateBmodel();
     }
 
     if (s->flags & SURF_DRAWTURB) {
@@ -506,11 +510,13 @@ void D_DrawSurfaces(void) {
       /* the world's again */
       currententity = &r_ents[0];
       VectorCopy(world_transformed_modelorg, transformed_modelorg);
-      VectorCopy(base_vpn, vpn);
-      VectorCopy(base_vup, vup);
-      VectorCopy(base_vright, vright);
-      VectorCopy(base_modelorg, modelorg);
-      R_TransformFrustum();
+      if (turned) {
+        VectorCopy(base_vpn, vpn);
+        VectorCopy(base_vup, vup);
+        VectorCopy(base_vright, vright);
+        VectorCopy(base_modelorg, modelorg);
+        R_TransformFrustum();
+      }
     }
   }
 }

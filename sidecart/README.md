@@ -133,7 +133,7 @@ Put these words in `ARGS.TXT` beside `TTQUAKE.TOS`, to log the console to
   the TT waits, the RP2040 sets the frame rate; if not, the TT does.
 - The line after: the most edges, surfaces and particles in a frame, and
   what ran out (`overflows`, in hex: 1 edges, 2 surfaces, 8 the surface
-  cache, 10 a model's pose, 20 particles).
+  cache, 10 the entities or a model's pose, 20 particles).
 - `SidecarT: ...; the TT draws the view`: it gave up, and why.
 
 `scinfo` in the console shows the same for the last frame. With

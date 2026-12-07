@@ -14,8 +14,6 @@
  * a count of attempts (sc_token_salt), so a late answer to an attempt
  * that timed out never passes for the answer to the next.
  *
- * int sc_command (long cmd, long d3, long d4)
- *     a command of 8 bytes, d3 and d4: 0, or -1 if no answer came
  * int sc_write (long cmd, const void *buf, long bytes, long d3, long d4,
  *               long d5)
  *     a command of three longs and a buffer of up to 2048 bytes (even)
@@ -34,10 +32,12 @@
  * void sc_cacr_put (unsigned long value)
  */
 
-#define RANDOM_TOKEN_ADDR	0xFAF000
-#define RANDOM_TOKEN_SEED_ADDR	(RANDOM_TOKEN_ADDR + 4)
-#define ROMCMD_START_ADDR	0xFB0000
-#define CMD_MAGIC_NUMBER	0xABCD
+#include "quake_md_protocol.h"
+
+#define RANDOM_TOKEN_ADDR	(MD_ROM4_BASE + MD_TOKEN_OFFSET)
+#define RANDOM_TOKEN_SEED_ADDR	(MD_ROM4_BASE + MD_SEED_OFFSET)
+#define ROMCMD_START_ADDR	MD_ROM3_BASE
+#define CMD_MAGIC_NUMBER	MD_CMD_MAGIC
 
 #define LINE_BYTES	320
 
@@ -82,36 +82,6 @@
 	moveq	#-1,%d0
 3:
 	.endm
-
-	.globl	sc_command
-sc_command:
-	movem.l	%d2-%d7/%a2-%a6,-(%sp)
-	move.l	ARG(0),%d0
-	move.l	ARG(1),%d3
-	move.l	ARG(2),%d4
-	LOAD_TOKEN
-	lea	RANDOM_TOKEN_ADDR,%a1
-	move.l	#(ROMCMD_START_ADDR + 0x8000),%a0
-	move.w	#CMD_MAGIC_NUMBER,%d7
-	tst.b	(%a0,%d7.w)
-	moveq	#0,%d7
-	SEND	%d0
-	moveq	#12,%d1			/* the token, d3 and d4 */
-	SEND	%d1
-	SEND	%d2
-	swap	%d2
-	SEND	%d2
-	swap	%d2
-	SEND	%d3
-	swap	%d3
-	SEND	%d3
-	SEND	%d4
-	swap	%d4
-	SEND	%d4
-	tst.b	(%a0,%d7.w)		/* the checksum */
-	WAIT_TOKEN
-	movem.l	(%sp)+,%d2-%d7/%a2-%a6
-	rts
 
 	.globl	sc_write
 sc_write:

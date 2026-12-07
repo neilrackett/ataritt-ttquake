@@ -33,9 +33,6 @@
 #define PASS_HASH	1
 #define PASS_SEND	2
 
-#define MAXBSPS		32
-#define MAXPACKMODELS	(MD_MAX_MODELS + 8)
-
 // a BSP's lumps, in md_pbsp_t's order
 enum { L_PLANES, L_VERTS, L_NODES, L_LEAFS, L_MARKS, L_FACES, L_VERTLIST,
 	L_TEXINFO, L_TEXTURES, L_LIGHT, L_SUBMODELS, L_NUM };
@@ -63,10 +60,10 @@ static qboolean	light4;			// light in 4 bits a sample
 static int		dropn;			// textures without mip 1: drops[0..dropn)
 static int		skinshift;		// skins at a half (1) or a quarter (2)
 
-static model_t	*models[MAXPACKMODELS];
+static model_t	*models[MD_MAX_PACK_MODELS];
 static int		nummodels;
-static unsigned long	modelofs[MAXPACKMODELS];
-static pbsp_t	bsps[MAXBSPS];
+static unsigned long	modelofs[MD_MAX_PACK_MODELS];
+static pbsp_t	bsps[MD_MAX_BSPS];
 static int		numbsps;
 static int		numsurfaces;
 static unsigned long	colormapofs;
@@ -281,7 +278,8 @@ static void Pk_Drops (void)
 
 static void Pk_Make (void);
 
-/* the pack's size, with mip 1 left out of as few textures as make it fit */
+/* the pack's size, with mip 1 left out of as few of drops[0..numdrops)
+   as make it fit */
 static void Pk_Fit (unsigned long max)
 {
 	long	over;
@@ -307,23 +305,10 @@ static int Pk_FaceLight (msurface_t *s)
 	for (k = 0; k < MAXLIGHTMAPS && s->styles[k] != 255; k++)
 		;
 	n = ((s->extents[0] >> 4) + 1) * ((s->extents[1] >> 4) + 1);
-	return light4 ? k * (2 + ((n + 1) >> 1)) : k * n;
+	return k * md_light_bytes (n, light4);
 }
 
-/* as model.c's RadiusFromBounds */
-static float Pk_Radius (float *mins, float *maxs)
-{
-	int		i;
-	float	a, b, r = 0;
-
-	for (i = 0; i < 3; i++)
-	{
-		a = fabs (mins[i]);
-		b = fabs (maxs[i]);
-		r += (a > b ? a : b) * (a > b ? a : b);
-	}
-	return sqrt (r);
-}
+float RadiusFromBounds (vec3_t mins, vec3_t maxs);	// model.c
 
 static void Pk_Box (short *box)
 {
@@ -493,7 +478,7 @@ static void Pk_Bsp (pbsp_t *b)
 			Pk_16 (tx->anim_max);
 			Pk_16 (Pk_TexIndex (m, tx->anim_next));
 			Pk_16 (Pk_TexIndex (m, tx->alternate_anims));
-			Pk_16 (!Q_strncmp (tx->name, "sky", 3) ? MD_TXF_SKY : 0);
+			Pk_16 (0);
 		}
 		for (k = 0; k < MIPLEVELS; k++)
 			if (mips & (1 << k))
@@ -578,7 +563,7 @@ static void Pk_Bsp (pbsp_t *b)
 				Pk_F (sm->maxs[j]);
 			for (j = 0; j < 3; j++)
 				Pk_F (sm->origin[j]);
-			Pk_F (Pk_Radius (sm->mins, sm->maxs));
+			Pk_F (RadiusFromBounds (sm->mins, sm->maxs));
 			Pk_32 (sm->headnode[0]);
 			Pk_32 (sm->firstface);
 			Pk_32 (sm->numfaces);
@@ -593,16 +578,36 @@ THE MODELS
 ==============================================================================
 */
 
-static int Pk_AliasSkins (aliashdr_t *h, mdl_t *pm)
+/* a model's place in the pack's list, or 0 if it isn't there */
+int SC_ModelIndex (model_t *m)
+{
+	int		i = m->scindex;
+
+	return i > 0 && i < nummodels && models[i] == m ? i : 0;
+}
+
+/* The pack lists an alias model's skins, and a sprite's frames, with each
+ * group's in line: the place of the first of skin (or frame) n. */
+int SC_FlatSkin (aliashdr_t *h, int n)
 {
 	maliasskindesc_t	*sd;
-	int		i, n = 0;
+	int		i, flat = 0;
 
 	sd = (maliasskindesc_t *)((byte *)h + h->skindesc);
-	for (i = 0; i < pm->numskins; i++)
-		n += sd[i].type == ALIAS_SKIN_GROUP ?
+	for (i = 0; i < n; i++)
+		flat += sd[i].type == ALIAS_SKIN_GROUP ?
 				((maliasskingroup_t *)((byte *)h + sd[i].skin))->numskins : 1;
-	return n;
+	return flat;
+}
+
+int SC_FlatFrame (msprite_t *s, int n)
+{
+	int		i, flat = 0;
+
+	for (i = 0; i < n; i++)
+		flat += s->frames[i].type == SPR_SINGLE ? 1 :
+				((mspritegroup_t *)s->frames[i].frameptr)->numframes;
+	return flat;
 }
 
 /* the colour a skin has most of: the background where none of its
@@ -725,7 +730,7 @@ static void Pk_Alias (model_t *mod)
 	pm = (mdl_t *)((byte *)h + h->model);
 	st = (stvert_t *)((byte *)h + h->stverts);
 	tri = (mtriangle_t *)((byte *)h + h->triangles);
-	nskins = Pk_AliasSkins (h, pm);
+	nskins = SC_FlatSkin (h, pm->numskins);
 	sw = pm->skinwidth >> skinshift;
 	sh = pm->skinheight >> skinshift;
 	if (sw > 512)
@@ -808,10 +813,7 @@ static void Pk_Sprite (model_t *mod)
 	int				i, n;
 	unsigned long	dpos;
 
-	n = 0;
-	for (i = 0; i < s->numframes; i++)
-		n += s->frames[i].type == SPR_SINGLE ? 1 :
-				((mspritegroup_t *)s->frames[i].frameptr)->numframes;
+	n = SC_FlatFrame (s, s->numframes);
 
 	Pk_16 (s->type);
 	Pk_16 (n);
@@ -965,6 +967,7 @@ static void Pk_Models (void)
 			"progs/bolt3.mdl", "progs/beam.mdl"};
 	int		i, j;
 	model_t	*m;
+	aliashdr_t	*h;
 
 	nummodels = 1;
 	models[0] = NULL;
@@ -978,9 +981,19 @@ static void Pk_Models (void)
 		for (j = 1; j < nummodels; j++)
 			if (models[j] == m)
 				break;
-		if (j == nummodels && nummodels < MAXPACKMODELS)
+		if (j == nummodels && nummodels < MD_MAX_PACK_MODELS)
 			models[nummodels++] = m;
 	}
+
+	// those the cartridge can't draw are left out, and not sent
+	for (i = 1; i < nummodels; i++)
+		if (models[i]->type == mod_alias)
+		{
+			h = Mod_Extradata (models[i]);
+			if (((mdl_t *)((byte *)h + h->model))->numverts >
+					MD_MAX_ALIAS_VERTS)
+				models[i] = NULL;
+		}
 
 	numbsps = 0;
 	numsurfaces = 0;
@@ -988,14 +1001,22 @@ static void Pk_Models (void)
 	for (i = 1; i < nummodels; i++)
 	{
 		m = models[i];
-		if (m->type != mod_brush || m->name[0] == '*' || m == cl.worldmodel)
+		if (!m || m->type != mod_brush || m->name[0] == '*' ||
+				m == cl.worldmodel)
 			continue;
 		for (j = 0; j < numbsps; j++)
 			if (bsps[j].mod == m)
 				break;
-		if (j == numbsps && numbsps < MAXBSPS)
+		if (j < numbsps)
+			continue;
+		if (numbsps < MD_MAX_BSPS)
 			bsps[numbsps++].mod = m;
+		else
+			models[i] = NULL;
 	}
+	for (i = 1; i < nummodels; i++)
+		if (models[i])
+			models[i]->scindex = i;
 	for (i = 0; i < numbsps; i++)
 	{
 		bsps[i].numleafs = Pk_NumLeafs (bsps[i].mod);
@@ -1053,25 +1074,18 @@ qboolean SC_BuildPack (char *why, int whysize)
 		Q_strncpy (why, err, whysize);
 		return false;
 	}
-	SC_SetModels (models, nummodels);
 
 	// what it gives up to fit: the light's precision, then mip 1 of the
 	// textures least seen, then the skins' size
 	max = SC_PackMax ();
+	numdrops = 0;
 	for (tier = 0; tier < 4; tier++)
 	{
 		light4 = tier >= 1;
 		skinshift = tier >= 3 ? 2 : 1;
 		if (tier == 2)
 			Pk_Drops ();
-		if (tier >= 2)
-			Pk_Fit (max);
-		else
-		{
-			dropn = 0;
-			pass = PASS_SIZE;
-			Pk_Make ();
-		}
+		Pk_Fit (max);
 		if (pos <= max)
 			break;
 	}

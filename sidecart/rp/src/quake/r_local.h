@@ -109,22 +109,18 @@ typedef struct {
   const md_ptexture_t *textures;
   const byte *light;
   const md_psubmodel_t *submodels;
-  int numplanes, numverts, numnodes, numleafs, nummarks, numfaces,
-      numvertlist, numtexinfo, numtextures, numsubmodels;
+  int numnodes, numleafs, numfaces, numtextures, numsubmodels;
   uint32_t lightbytes;
   int firstsurface; /* its faces' numbers among all the pack's */
 } rbsp_t;
-
-#define MAX_BSPS 32
 
 extern const byte *pk_base;
 extern uint32_t pk_size;
 extern const md_pack_header_t *pk_header;
 extern const md_pmodel_t *pk_models;
 extern int pk_nummodels;
-extern rbsp_t pk_bsps[MAX_BSPS];
+extern rbsp_t pk_bsps[MD_MAX_BSPS];
 extern int pk_numbsps;
-extern int pk_numsurfaces;
 extern bool pk_light4;
 extern const byte *vid_colormap; /* 64 x 256 */
 
@@ -143,12 +139,12 @@ typedef struct {
   vec3_t angles;
   const md_pmodel_t *pm;
   const uint16_t *pose; /* an alias model's: bbox, then its verts */
-  uint16_t model, flags, frame, skin;
+  uint16_t flags, frame, skin;
   int16_t topnode;      /* a brush model's, while it is drawn */
   uint8_t trivial_accept;
 } entity_t;
 
-#define MAX_ENTS 128
+#define MAX_ENTS (MD_MAX_ENTS + 1)
 extern entity_t r_ents[MAX_ENTS]; /* [0] the world */
 extern int r_numents;
 
@@ -164,7 +160,7 @@ extern int d_lightstylevalue[MD_STYLES];
 
 typedef struct {
   float vieworg[3], viewangles[3];
-  float fov_x, fov_y;
+  float fov_x;
   float time, oldtime;
   int width, height;
   int viewleaf;
@@ -256,12 +252,10 @@ extern float xcenter, ycenter, xscale, yscale, xscaleinv, yscaleinv;
 extern float xscaleshrink, yscaleshrink;
 extern float aliasxscale, aliasyscale, aliasxcenter, aliasycenter;
 extern float r_aliastransition, r_resfudge;
-extern int r_framecount;
 extern bool insubmodel;
 extern entity_t *currententity;
 extern const rbsp_t *currentbsp; /* the BSP whose faces are being drawn */
 extern int r_clipflags;
-extern mvertex_t *r_pcurrentvertbase;
 
 /* the frame's marks, in bits: nodes and leaves in sight (as visframe),
  * surfaces in the leaves walked this frame */
@@ -288,7 +282,6 @@ void R_ConcatRotations(float in1[3][3], float in2[3][3], float out[3][3]);
 void R_ConcatTransforms(float in1[3][4], float in2[3][4], float out[3][4]);
 int BoxOnPlaneSide(const vec3_t emins, const vec3_t emaxs, const mplane_t *p);
 uint32_t R_Rand(void);
-void R_SeedRand(uint32_t seed);
 
 /* r_bsp.c */
 void R_RenderWorld(void);
@@ -334,7 +327,7 @@ const md_ptexture_t *R_TextureAnimation(const rbsp_t *b, int tex, int frame,
                                         int *num);
 
 /* r_alias.c and d_polyse.c */
-#define MAXALIASVERTS 340
+#define MAXALIASVERTS MD_MAX_ALIAS_VERTS
 #define ALIAS_LEFT_CLIP 0x0001
 #define ALIAS_TOP_CLIP 0x0002
 #define ALIAS_RIGHT_CLIP 0x0004
@@ -379,18 +372,11 @@ void R_ClearParticles(void);
 void R_ParticleEvents(const uint16_t *w, unsigned n);
 void R_DrawParticles(void);
 
-/* read from the records: a float is two words, low first */
-static inline float R_GetF(const uint16_t *p) {
-  uint32_t u = (uint32_t)p[0] | ((uint32_t)p[1] << 16);
-  float f;
-  memcpy(&f, &u, 4);
-  return f;
-}
-
+/* read from the records: a vector is three floats (md_get_f) */
 static inline void R_GetV(const uint16_t *p, vec3_t v) {
-  v[0] = R_GetF(p);
-  v[1] = R_GetF(p + 2);
-  v[2] = R_GetF(p + 4);
+  v[0] = md_get_f(p);
+  v[1] = md_get_f(p + 2);
+  v[2] = md_get_f(p + 4);
 }
 
 #endif /* MDQ_R_LOCAL_H */

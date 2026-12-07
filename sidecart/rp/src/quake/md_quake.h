@@ -27,9 +27,8 @@ void MDQ_Init(void);
 bool MDQ_SetPack(const uint8_t *pack);
 
 /* Draw a frame: its records (words), into chunky (MD_VIEW_MAX_W a row),
- * with zbuf as the z buffer (MD_VIEW_MAX_W x MD_VIEW_MAX_H shorts) and
- * spare (the same size, free once the z buffer is done with, for the
- * warp). The view's size in *w, *h. False if the records make no
+ * with zbuf as the z buffer (MD_VIEW_MAX_W x MD_VIEW_MAX_H shorts). The
+ * view's size in *w, *h, which fits those. False if the records make no
  * sense. */
 bool MDQ_RenderFrame(const uint16_t *rec, uint32_t words, uint8_t *chunky,
                      uint16_t *zbuf, unsigned *w, unsigned *h,

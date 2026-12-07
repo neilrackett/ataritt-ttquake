@@ -542,21 +542,6 @@ void D_PolysetDrawTri(finalvert_t *index0, finalvert_t *index1,
              (index0->v[0] - index1->v[0]) * (index0->v[1] - index2->v[1]);
   if (d_xdenom >= 0) return;
 
-  if (r_affinetridesc.drawtype) {
-    int a[6], b[6], c[6];
-    memcpy(a, index0->v, sizeof(a));
-    memcpy(b, index1->v, sizeof(b));
-    memcpy(c, index2->v, sizeof(c));
-    if (!facesfront) {
-      if (index0->flags & ALIAS_ONSEAM) a[2] += seam;
-      if (index1->flags & ALIAS_ONSEAM) b[2] += seam;
-      if (index2->flags & ALIAS_ONSEAM) c[2] += seam;
-    }
-    d_pcolormap = acolormap + (index0->v[4] & 0xFF00);
-    D_PolysetRecursiveTriangle(a, b, c);
-    return;
-  }
-
   memcpy(r_p0, index0->v, sizeof(r_p0));
   memcpy(r_p1, index1->v, sizeof(r_p1));
   memcpy(r_p2, index2->v, sizeof(r_p2));
@@ -566,6 +551,12 @@ void D_PolysetDrawTri(finalvert_t *index0, finalvert_t *index1,
     if (index2->flags & ALIAS_ONSEAM) r_p2[2] += seam;
   }
 
+  if (r_affinetridesc.drawtype) {
+    /* far away: a point at a time, which only reads the corners */
+    d_pcolormap = acolormap + (index0->v[4] & 0xFF00);
+    D_PolysetRecursiveTriangle(r_p0, r_p1, r_p2);
+    return;
+  }
   D_PolysetSetEdgeTable();
   D_RasterizeAliasPolySmooth();
 }

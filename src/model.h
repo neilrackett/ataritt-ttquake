@@ -439,6 +439,9 @@ typedef struct model_s
 //
 	cache_user_t	cache;		// only access through Mod_Extradata
 
+#ifdef TTQUAKE
+	int			scindex;		// TTQUAKE: in the SidecarT's pack (sc_pack_tt.c)
+#endif
 } model_t;
 
 //============================================================================

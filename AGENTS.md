@@ -104,8 +104,8 @@ game, not by Hatari's frames a second alone.
   2^39 / z. Clip distances are 64-bit products with the frustum's normals
   in 1.14. `(long long)a * b` compiles to one `muls.l` with a 64-bit
   result; a 64/32 divide is inline `divs.l`, with `bvc` to catch overflow
-  and saturate (`R_Div64`). 16-bit multiplies (`muls.w`) are cheaper still,
-  where the values fit: cast both operands to `short`.
+  and saturate (`TT_Div64`, `m68k_tt.h`). 16-bit multiplies (`muls.w`)
+  are cheaper still, where the values fit: cast both operands to `short`.
 - **Once a frame, not once a use.** A vertex is projected once for each
   `r_vertstamp` (a frame, or a brush model's transform), and remembers its
   sides of the frustum (`dmask`). A plane's 1/z gradients are kept in the

@@ -201,11 +201,11 @@ void R_RecursiveClipBPoly (bedge_t *pedges, mnode_t *pnode, msurface_t *psurf)
 		for (i=0 ; i<3 ; i++)
 		{
 			f = DotProduct (entity_rotation[i], splitplane->normal) * 16384;
-			pnode->bn[i] = (int)(f >= 0 ? f + 0.5f : f - 0.5f);
+			pnode->bn[i] = TT_Round (f);
 		}
 		f = (splitplane->dist - DotProduct(r_entorigin, splitplane->normal))
 				* 65536;
-		pnode->bd = (int)(f >= 0 ? f + 0.5f : f - 0.5f);
+		pnode->bd = TT_Round (f);
 		pnode->bstamp = r_bstamp;
 	}
 	{
@@ -333,10 +333,6 @@ void R_RecursiveClipBPoly (bedge_t *pedges, mnode_t *pnode, msurface_t *psurf)
 			ptvert->position[2] = plastvert->position[2] +
 					frac * (pvert->position[2] -
 					plastvert->position[2]);
-#ifdef TTQUAKE
-			ptvert->stamp = 0;		// its cache is out of date
-			Mod_VertFixed (ptvert);
-#endif
 
 		// split into two edges, one on each side, and remember entering
 		// and exiting points

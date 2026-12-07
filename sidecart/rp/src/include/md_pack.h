@@ -27,10 +27,9 @@ void md_pack_forget(void);
 uint32_t md_pack_max(void);
 
 /* PACK_BEGIN: true if that pack is in flash already. Else erases what it
- * needs, calling progress (0-100) as it goes, and returns false; the
- * error bits (MD_ERR_*) in *err if it can't. */
-bool md_pack_begin(uint32_t id, uint32_t size, void (*progress)(unsigned),
-                   uint16_t *err);
+ * needs and returns false; the error bits (MD_ERR_*) in *err if it
+ * can't. */
+bool md_pack_begin(uint32_t id, uint32_t size, uint16_t *err);
 
 /* PACK_DATA: n bytes at offset (which must be what has come so far). */
 uint16_t md_pack_data(uint32_t offset, const uint8_t *data, uint32_t n);

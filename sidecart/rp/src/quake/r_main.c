@@ -27,9 +27,8 @@ uint32_t pk_size;
 const md_pack_header_t *pk_header;
 const md_pmodel_t *pk_models;
 int pk_nummodels;
-rbsp_t pk_bsps[MAX_BSPS];
+rbsp_t pk_bsps[MD_MAX_BSPS];
 int pk_numbsps;
-int pk_numsurfaces;
 bool pk_light4;
 const byte *vid_colormap;
 
@@ -46,7 +45,6 @@ float xcenter, ycenter, xscale, yscale, xscaleinv, yscaleinv;
 float xscaleshrink, yscaleshrink;
 float aliasxscale, aliasyscale, aliasxcenter, aliasycenter;
 float r_aliastransition, r_resfudge;
-int r_framecount;
 
 clipplane_t view_clipplanes[4];
 mplane_t screenedge[4];
@@ -77,6 +75,9 @@ void MDQ_Init(void) {
   /* the planes whose clipped edges make an edge of the view's own */
   view_clipplanes[0].leftedge = 1;
   view_clipplanes[1].rightedge = 1;
+  d_scalemip[0] = 1.0f; /* id's basemip, d_mipscale 1 */
+  d_scalemip[1] = 0.5f * 0.8f;
+  d_scalemip[2] = 0.25f * 0.8f;
   D_InitCaches();
   R_ClearParticles();
 }
@@ -102,7 +103,7 @@ bool MDQ_SetPack(const uint8_t *pack) {
     return false;
   pk_size = h->size;
   pk_base = pack;
-  if (!h->numbsps || h->numbsps > MAX_BSPS || h->nummodels > MD_MAX_MODELS + 8 ||
+  if (!h->numbsps || h->numbsps > MD_MAX_BSPS || h->nummodels > MD_MAX_PACK_MODELS ||
       !lump_ok(h->models, h->nummodels, sizeof(md_pmodel_t)) ||
       !lump_ok(h->bsps, h->numbsps, sizeof(md_pbsp_t)) ||
       !lump_ok(h->colormap, 64 * 256, 1))
@@ -111,7 +112,6 @@ bool MDQ_SetPack(const uint8_t *pack) {
   pk_models = PK(h->models);
   pk_nummodels = (int)h->nummodels;
   pk_numbsps = (int)h->numbsps;
-  pk_numsurfaces = (int)h->numsurfaces;
   pk_light4 = (h->flags & MD_PKF_LIGHT4) != 0;
   vid_colormap = PK(h->colormap);
 
@@ -143,14 +143,9 @@ bool MDQ_SetPack(const uint8_t *pack) {
     b->textures = PK(pb->textures);
     b->light = PK(pb->lighting);
     b->submodels = PK(pb->submodels);
-    b->numplanes = (int)pb->numplanes;
-    b->numverts = (int)pb->numverts;
     b->numnodes = (int)pb->numnodes;
     b->numleafs = (int)pb->numleafs;
-    b->nummarks = (int)pb->nummarksurfaces;
     b->numfaces = (int)pb->numfaces;
-    b->numvertlist = (int)pb->numvertlist;
-    b->numtexinfo = (int)pb->numtexinfo;
     b->numtextures = (int)pb->numtextures;
     b->numsubmodels = (int)pb->numsubmodels;
     b->lightbytes = pb->lightbytes;
@@ -373,7 +368,7 @@ static int RecursiveLightPoint(int n, const vec3_t start, const vec3_t end) {
       dt >>= 4;
       const int smax = (f->extents[0] >> 4) + 1;
       const int size = smax * ((f->extents[1] >> 4) + 1);
-      const int step = pk_light4 ? 2 + ((size + 1) >> 1) : size;
+      const unsigned step = md_light_bytes((unsigned)size, pk_light4);
       const byte *lm = w->light + f->lightofs;
       const int at = dt * smax + ds;
       r = 0;
@@ -382,7 +377,7 @@ static int RecursiveLightPoint(int n, const vec3_t start, const vec3_t end) {
         if (pk_light4) {
           int nib = lm[2 + (at >> 1)];
           nib = (at & 1) ? (nib & 15) : (nib >> 4);
-          v = lm[0] + (nib * lm[1] + 7) / 15;
+          v = (int)md_light4(lm[0], lm[1], (unsigned)nib);
         } else {
           v = lm[at];
         }
@@ -486,10 +481,9 @@ static bool R_ParseView(const uint16_t *v, unsigned n) {
   if (n < MD_VIEW_WORDS) return false;
   R_GetV(v + MD_V_ORG, rd->vieworg);
   R_GetV(v + MD_V_ANGLES, rd->viewangles);
-  rd->fov_x = R_GetF(v + MD_V_FOVX);
-  rd->fov_y = R_GetF(v + MD_V_FOVY);
-  rd->time = R_GetF(v + MD_V_TIME);
-  rd->oldtime = R_GetF(v + MD_V_OLDTIME);
+  rd->fov_x = md_get_f(v + MD_V_FOVX);
+  rd->time = md_get_f(v + MD_V_TIME);
+  rd->oldtime = md_get_f(v + MD_V_OLDTIME);
   rd->width = v[MD_V_W] & ~7;
   rd->height = v[MD_V_H];
   rd->viewleaf = v[MD_V_LEAF];
@@ -505,14 +499,17 @@ static bool R_ParseView(const uint16_t *v, unsigned n) {
 }
 
 static void R_AddEntity(const uint16_t *p, unsigned n) {
-  if (n < MD_ENT_WORDS || r_numents >= MAX_ENTS) return;
+  if (n < MD_ENT_WORDS) return;
+  if (r_numents >= MAX_ENTS) {
+    r_stats->overflows |= MD_OVF_POSES;
+    return;
+  }
   const unsigned model = p[MD_E_MODEL];
   if (!model || model >= (unsigned)pk_nummodels) return;
   const md_pmodel_t *pm = &pk_models[model];
   entity_t *e = &r_ents[r_numents];
   memset(e, 0, sizeof(*e));
   e->pm = pm;
-  e->model = (int)model;
   e->flags = p[MD_E_FLAGS];
   e->frame = p[MD_E_FRAME];
   e->skin = p[MD_E_SKIN];
@@ -581,8 +578,8 @@ bool MDQ_RenderFrame(const uint16_t *rec, uint32_t words, uint8_t *chunky,
              k += MD_DLIGHT_WORDS) {
           dlight_t *dl = &r_dlights[r_numdlights++];
           R_GetV(p + k + MD_DL_ORG, dl->origin);
-          dl->radius = R_GetF(p + k + MD_DL_RADIUS);
-          dl->minlight = R_GetF(p + k + MD_DL_MINLIGHT);
+          dl->radius = md_get_f(p + k + MD_DL_RADIUS);
+          dl->minlight = md_get_f(p + k + MD_DL_MINLIGHT);
           dl->flags = p[k + MD_DL_FLAGS];
         }
         break;
@@ -606,12 +603,10 @@ bool MDQ_RenderFrame(const uint16_t *rec, uint32_t words, uint8_t *chunky,
     s_view_h = r_refdef.height;
     s_view_fov = r_refdef.fov_x;
     s_zbuf = (short *)zbuf;
-    d_viewbuffer = chunky;
     d_pzbuffer = (short *)zbuf;
     R_ViewChanged();
   }
   d_viewbuffer = chunky;
-  r_framecount++;
 
   VectorCopy(r_refdef.vieworg, modelorg);
   VectorCopy(r_refdef.vieworg, r_origin);
@@ -624,9 +619,6 @@ bool MDQ_RenderFrame(const uint16_t *rec, uint32_t words, uint8_t *chunky,
   R_SetUpFrustumIndexes();
 
   d_minmip = r_refdef.mipcap;
-  d_scalemip[0] = 1.0f; /* id's basemip, d_mipscale 1 */
-  d_scalemip[1] = 0.5f * 0.8f;
-  d_scalemip[2] = 0.25f * 0.8f;
 
   /* the world entity */
   memset(&r_ents[0], 0, sizeof(r_ents[0]));
@@ -636,8 +628,7 @@ bool MDQ_RenderFrame(const uint16_t *rec, uint32_t words, uint8_t *chunky,
   }
 
   if (r_refdef.viewleaf >= pk_bsps[0].numleafs) r_refdef.viewleaf = 0;
-  R_MarkLeaves((r_refdef.flags & MD_VF_NOVIS) ? NULL : pvs, pvswords);
-  if (!pvs) s_oldviewleaf = -2;
+  R_MarkLeaves(pvs, pvswords);
 
   /* R_EdgeDrawing */
   R_BeginEdgeFrame();

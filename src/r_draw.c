@@ -117,11 +117,6 @@ static int	r_xc20, r_yc16;			// xcenter and ycenter likewise
 static int	r_umin20, r_umax20;		// u's and v's bounds
 static int	r_vmin16, r_vmax16;
 
-static int R_FixRound (float f)
-{
-	return (int)(f >= 0 ? f + 0.5f : f - 0.5f);
-}
-
 static void __attribute__((noinline)) R_FixSetup (void)
 {
 	int		i, j;
@@ -139,44 +134,22 @@ static void __attribute__((noinline)) R_FixSetup (void)
 	for (i=0 ; i<3 ; i++)
 	{
 		for (j=0 ; j<3 ; j++)
-			r_imat[i][j] = R_FixRound (rows[i][j] * 4096);
-		r_tbase[i] = -R_FixRound ((f[0] * rows[i][0] + f[1] * rows[i][1] +
+			r_imat[i][j] = TT_Round (rows[i][j] * 4096);
+		r_tbase[i] = -TT_Round ((f[0] * rows[i][0] + f[1] * rows[i][1] +
 				f[2] * rows[i][2]) * 4096);
 	}
 	for (i=0 ; i<4 ; i++)
 		for (j=0 ; j<3 ; j++)
-			r_iviewedge[i][j] = R_FixRound (r_viewedge[i][j] * 16384);
-	r_xs20 = R_FixRound (xscale * 0x100000);
-	r_ys16 = R_FixRound (yscale * 0x10000);
-	r_xc20 = R_FixRound (xcenter * 0x100000);
-	r_yc16 = R_FixRound (ycenter * 0x10000);
-	r_umin20 = R_FixRound (r_refdef.fvrectx_adj * 0x100000);
-	r_umax20 = R_FixRound (r_refdef.fvrectright_adj * 0x100000);
-	r_vmin16 = R_FixRound (r_refdef.fvrecty_adj * 0x10000);
-	r_vmax16 = R_FixRound (r_refdef.fvrectbottom_adj * 0x10000);
+			r_iviewedge[i][j] = TT_Round (r_viewedge[i][j] * 16384);
+	r_xs20 = TT_Round (xscale * 0x100000);
+	r_ys16 = TT_Round (yscale * 0x10000);
+	r_xc20 = TT_Round (xcenter * 0x100000);
+	r_yc16 = TT_Round (ycenter * 0x10000);
+	r_umin20 = TT_Round (r_refdef.fvrectx_adj * 0x100000);
+	r_umax20 = TT_Round (r_refdef.fvrectright_adj * 0x100000);
+	r_vmin16 = TT_Round (r_refdef.fvrecty_adj * 0x10000);
+	r_vmax16 = TT_Round (r_refdef.fvrectbottom_adj * 0x10000);
 	r_fixstamp = r_vertstamp;
-}
-
-/* hi:lo / d, as 32 bits, kept within them where it overflows */
-static inline int R_Div64 (int hi, unsigned lo, int d)
-{
-	__asm__ ("divs.l %3,%1:%0\n\t"
-			 "bvc.s 1f\n\t"
-			 "move.l #0x7fffffff,%0\n\t"
-			 "eor.l %3,%1\n\t"
-			 "bpl.s 1f\n\t"
-			 "not.l %0\n"
-			 "1:"
-			 : "=d" (lo), "=d" (hi) : "0" (lo), "d" (d), "1" (hi) : "cc");
-	return lo;
-}
-
-/* a * b / d from the 64-bit product */
-static inline int R_MulDiv (int a, int b, int d)
-{
-	long long	p = (long long)a * b;
-
-	return R_Div64 ((int)(p >> 32), (unsigned)p, d);
 }
 
 /* the distance from plane i of view_clipplanes, in view space, worked out
@@ -211,13 +184,13 @@ static void R_ProjectT (mvertex_t *pv)
 	if (z < NEAR_CLIP_T)
 		z = NEAR_CLIP_T;
 
-	u = r_xc20 + R_MulDiv (pv->t[0], r_xs20, z);
+	u = r_xc20 + TT_MulDiv (pv->t[0], r_xs20, z);
 	if (u < r_umin20)
 		u = r_umin20;
 	if (u > r_umax20)
 		u = r_umax20;
 
-	v = r_yc16 - R_MulDiv (pv->t[1], r_ys16, z);
+	v = r_yc16 - TT_MulDiv (pv->t[1], r_ys16, z);
 	if (v < r_vmin16)
 		v = r_vmin16;
 	if (v > r_vmax16)
@@ -226,7 +199,7 @@ static void R_ProjectT (mvertex_t *pv)
 	pv->u20 = u;
 	pv->v16 = v;
 	pv->ceilv = (v + 0xFFFF) >> 16;
-	pv->izi = R_Div64 (1 << 7, 0, z);		// 2^39 / z: 1/z * 2^24
+	pv->izi = TT_Div64 (1 << 7, 0, z);		// 2^39 / z: 1/z * 2^24
 	pv->dmask = 0;
 	pv->stamp = r_vertstamp;
 }
@@ -246,9 +219,8 @@ void R_ProjectVert (mvertex_t *pv)		// r_draw_tt.S calls it too
 	R_ProjectT (pv);
 }
 
-/* a float's bits as an int: r_nearzi and an edge's nearzi hold 1/z * 2^24
- * so (and a positive float's bits order as the floats do) */
-#define FBITS(f)	(*(int *)&(f))
+/* r_nearzi and an edge's nearzi hold 1/z * 2^24 in a float's bits
+ * (TT_FBITS) */
 
 /* (a << 16) / b, kept within 2^30 either way */
 static inline int R_DivFix16 (int a, int b)
@@ -275,18 +247,6 @@ static inline int R_DivFix16 (int a, int b)
 	return lo;
 }
 
-/* (a * b) >> 16, from the 64-bit product */
-static inline int R_MulFix16 (int a, int b)
-{
-	int		hi;
-
-	__asm__ ("muls.l %3,%1:%0\n\t"
-			 "move.w %1,%0\n\t"
-			 "swap %0"
-			 : "=d" (a), "=d" (hi) : "0" (a), "d" (b) : "cc");
-	return a;
-}
-
 /*
 ================
 R_EmitEdge
@@ -309,8 +269,8 @@ void R_EmitEdge (mvertex_t *pv0, mvertex_t *pv1)
 	if (pv1->izi > izi0)
 		izi0 = pv1->izi;
 
-	if (izi0 > FBITS (r_nearzi))	// for mipmap finding
-		FBITS (r_nearzi) = izi0;
+	if (izi0 > TT_FBITS (r_nearzi))	// for mipmap finding
+		TT_FBITS (r_nearzi) = izi0;
 
 // for right edges, all we want is the effect on 1/z
 	if (r_nearzionly)
@@ -337,7 +297,7 @@ void R_EmitEdge (mvertex_t *pv0, mvertex_t *pv1)
 
 	edge->owner = r_pedge;
 
-	FBITS (edge->nearzi) = izi0;
+	TT_FBITS (edge->nearzi) = izi0;
 
 	if (side == 0)
 	{
@@ -369,7 +329,7 @@ void R_EmitEdge (mvertex_t *pv0, mvertex_t *pv1)
 	}
 
 	u_step = R_DivFix16 (du, dv);
-	u += R_MulFix16 (vfrac, u_step) + 0xFFFFF;
+	u += TT_MulFix16 (vfrac, u_step) + 0xFFFFF;
 	edge->u_step = u_step;
 
 // we need to do this to avoid stepping off the edges if a very nearly
@@ -413,7 +373,7 @@ static void R_ClipVert (mvertex_t *pv0, mvertex_t *pv1, int i, mvertex_t *out)
 {
 	int		d0 = pv0->d[i], f, k;
 
-	f = R_Div64 (d0 >> 8, (unsigned)d0 << 24, d0 - pv1->d[i]);
+	f = TT_Div64 (d0 >> 8, (unsigned)d0 << 24, d0 - pv1->d[i]);
 	for (k=0 ; k<3 ; k++)
 		out->t[k] = pv0->t[k] +
 				(int)(((long long)(pv1->t[k] - pv0->t[k]) * f) >> 24);
@@ -825,7 +785,7 @@ void R_EmitCachedEdge (void)
 		pedge_t->surfs[1] = surface_p - surfaces;
 
 #ifdef TTQUAKE
-	if (FBITS (pedge_t->nearzi) > FBITS (r_nearzi))	// for mipmap finding
+	if (TT_FBITS (pedge_t->nearzi) > TT_FBITS (r_nearzi))	// for mipmap finding
 #else
 	if (pedge_t->nearzi > r_nearzi)	// for mipmap finding
 #endif
@@ -1003,7 +963,7 @@ void R_RenderFace (msurface_t *fa, int clipflags)
 						pcached->surfs[0] = surfnum;
 					else
 						pcached->surfs[1] = surfnum;
-					if (FBITS (pcached->nearzi) > FBITS (r_nearzi))	// for mipmap finding
+					if (TT_FBITS (pcached->nearzi) > TT_FBITS (r_nearzi))	// for mipmap finding
 						r_nearzi = pcached->nearzi;
 					r_emitted = 1;
 					continue;
@@ -1165,7 +1125,7 @@ void R_RenderFace (msurface_t *fa, int clipflags)
 	surface_p->data = (void *)fa;
 #ifdef TTQUAKE
 	// r_nearzi's bits are an int, 1/z * 2^24 (R_ProjectT)
-	surface_p->nearzi = FBITS (r_nearzi) * (1.0f / 16777216.0f);
+	surface_p->nearzi = TT_FBITS (r_nearzi) * (1.0f / 16777216.0f);
 #else
 	surface_p->nearzi = r_nearzi;
 #endif
@@ -1289,7 +1249,7 @@ void R_RenderBmodelFace (bedge_t *pedges, msurface_t *psurf)
 	surface_p->data = (void *)psurf;
 #ifdef TTQUAKE
 	// r_nearzi's bits are an int, 1/z * 2^24 (R_ProjectT)
-	surface_p->nearzi = FBITS (r_nearzi) * (1.0f / 16777216.0f);
+	surface_p->nearzi = TT_FBITS (r_nearzi) * (1.0f / 16777216.0f);
 #else
 	surface_p->nearzi = r_nearzi;
 #endif

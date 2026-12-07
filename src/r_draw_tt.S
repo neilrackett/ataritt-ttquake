@@ -248,7 +248,7 @@ fe_slope:
 	bge.s	2f
 	move.l	#-0x3fffffff,%d1
 2:	move.l	%d1,E_USTEP(%a5)
-	/* u += vfrac * u_step >> 16, rounded up (R_MulFix16) */
+	/* u += vfrac * u_step >> 16, rounded up (TT_MulFix16) */
 	move.l	%a0,%d0
 	muls.l	%d1,%d2:%d0
 	move.w	%d2,%d0

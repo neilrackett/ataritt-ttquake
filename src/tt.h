@@ -28,13 +28,8 @@ long TT_FreeAny (void);			/* largest block TT_AllocAny could give */
  * program ends any other way: puts the machine back as it was */
 void TT_Restore (void);
 
-/* vid_tt.c */
+/* vid_tt.c (and its part in vid.h) */
 void VID_TT_Restore (void);
-void VID_Begin3D (void);		/* R_RenderView draws into the 3D view */
-void VID_End3D (void);
-void VID_MarkRows (int y, int h);	/* 2D drew rows y to y+h-1 of the canvas */
-void VID_TileClearView (int x, int y, int w, int h);	/* no tile over the 3D */
-void VID_ViewSidecart (void);	/* the SidecarT draws the view this frame */
 
 /* in_tt.c */
 void IN_TT_Restore (void);

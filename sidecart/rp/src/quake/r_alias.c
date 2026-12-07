@@ -117,6 +117,11 @@ static void R_AliasSetUpTransform(int trivial_accept) {
 }
 
 /* the model and its pose for currententity, checked against the pack */
+/* a skin's bytes in the pack, each padded to a long */
+static inline uint32_t R_SkinBytes(const md_palias_t *a) {
+  return ((uint32_t)a->skinwidth * a->skinheight + 3) & ~3u;
+}
+
 static bool R_AliasModel(void) {
   const entity_t *e = currententity;
   const md_palias_t *a;
@@ -124,7 +129,7 @@ static bool R_AliasModel(void) {
 
   if (!e->pose || e->pm->data + sizeof(md_palias_t) > pk_size) return false;
   a = PK(e->pm->data);
-  skinbytes = ((uint32_t)a->skinwidth * a->skinheight + 3) & ~3u;
+  skinbytes = R_SkinBytes(a);
   if (!a->numverts || a->numverts > MAXALIASVERTS || !a->numskins ||
       !a->skinwidth || !a->skinheight || a->stverts > pk_size ||
       a->numverts * 4u > pk_size - a->stverts || a->triangles > pk_size ||
@@ -541,11 +546,7 @@ void R_AliasDrawModel(int ambientlight, int shadelight) {
   if (skin < 0 || skin >= pmdl->numskins) skin = 0;
   r_affinetridesc.skinwidth = pmdl->skinwidth;
   r_affinetridesc.skinheight = pmdl->skinheight;
-  r_affinetridesc.pskin =
-      PK(pmdl->skins + (uint32_t)skin * (((uint32_t)pmdl->skinwidth *
-                                              pmdl->skinheight +
-                                          3) &
-                                         ~3u));
+  r_affinetridesc.pskin = PK(pmdl->skins + (uint32_t)skin * R_SkinBytes(pmdl));
   r_affinetridesc.seamfixupX16 = (pmdl->skinwidth >> 1) << 16;
 
   R_AliasSetUpTransform(e->trivial_accept);

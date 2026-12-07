@@ -840,7 +840,7 @@ void R_DrawBEntitiesOnList (void)
 							continue;
 						}
 #ifdef TTQUAKE
-						if (cl_dlights[k].flash && !r_muzzlelight.value)
+						if (cl_dlights[k].flash)
 							continue;
 #endif
 

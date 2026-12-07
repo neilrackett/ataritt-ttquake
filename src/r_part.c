@@ -107,11 +107,8 @@ void R_DarkFieldParticles (entity_t *ent)
 	vec3_t		org;
 
 #ifdef TTQUAKE
-	if (SC_Active ())
-	{
-		SC_PartEvent (MD_PE_DARKFIELD, ent->origin, NULL, 0, 0);
+	if (SC_PartEvent (MD_PE_DARKFIELD, ent->origin, NULL, 0, 0))
 		return;
-	}
 #endif
 	org[0] = ent->origin[0];
 	org[1] = ent->origin[1];
@@ -176,11 +173,8 @@ void R_EntityParticles (entity_t *ent)
 	float		dist;
 	
 #ifdef TTQUAKE
-	if (SC_Active ())
-	{
-		SC_PartEvent (MD_PE_ENTITY, ent->origin, NULL, 0, 0);
+	if (SC_PartEvent (MD_PE_ENTITY, ent->origin, NULL, 0, 0))
 		return;
-	}
 #endif
 	dist = 64;
 	count = 50;
@@ -239,9 +233,6 @@ void R_ClearParticles (void)
 {
 	int		i;
 	
-#ifdef TTQUAKE
-	SC_PartEvent (MD_PE_CLEAR, NULL, NULL, 0, 0);	// the SidecarT's too
-#endif
 	free_particles = &particles[0];
 	active_particles = NULL;
 
@@ -343,11 +334,8 @@ void R_ParticleExplosion (vec3_t org)
 	particle_t	*p;
 	
 #ifdef TTQUAKE
-	if (SC_Active ())
-	{
-		SC_PartEvent (MD_PE_EXPLOSION, org, NULL, 0, 0);
+	if (SC_PartEvent (MD_PE_EXPLOSION, org, NULL, 0, 0))
 		return;
-	}
 #endif
 	for (i=0 ; i<1024 ; i++)
 	{
@@ -399,11 +387,8 @@ void R_ParticleExplosion2 (vec3_t org, int colorStart, int colorLength)
 	int			colorMod = 0;
 
 #ifdef TTQUAKE
-	if (SC_Active ())
-	{
-		SC_PartEvent (MD_PE_EXPLOSION2, org, NULL, colorStart, colorLength);
+	if (SC_PartEvent (MD_PE_EXPLOSION2, org, NULL, colorStart, colorLength))
 		return;
-	}
 #endif
 	for (i=0; i<512; i++)
 	{
@@ -443,11 +428,8 @@ void R_BlobExplosion (vec3_t org)
 	particle_t	*p;
 	
 #ifdef TTQUAKE
-	if (SC_Active ())
-	{
-		SC_PartEvent (MD_PE_BLOB, org, NULL, 0, 0);
+	if (SC_PartEvent (MD_PE_BLOB, org, NULL, 0, 0))
 		return;
-	}
 #endif
 	for (i=0 ; i<1024 ; i++)
 	{
@@ -499,11 +481,8 @@ void R_RunParticleEffect (vec3_t org, vec3_t dir, int color, int count)
 	particle_t	*p;
 	
 #ifdef TTQUAKE
-	if (SC_Active ())
-	{
-		SC_PartEvent (MD_PE_EFFECT, org, dir, color, count);
+	if (SC_PartEvent (MD_PE_EFFECT, org, dir, color, count))
 		return;
-	}
 #endif
 	for (i=0 ; i<count ; i++)
 	{
@@ -571,11 +550,8 @@ void R_LavaSplash (vec3_t org)
 	vec3_t		dir;
 
 #ifdef TTQUAKE
-	if (SC_Active ())
-	{
-		SC_PartEvent (MD_PE_LAVA, org, NULL, 0, 0);
+	if (SC_PartEvent (MD_PE_LAVA, org, NULL, 0, 0))
 		return;
-	}
 #endif
 	for (i=-16 ; i<16 ; i++)
 		for (j=-16 ; j<16 ; j++)
@@ -624,11 +600,8 @@ void R_TeleportSplash (vec3_t org)
 	vec3_t		dir;
 
 #ifdef TTQUAKE
-	if (SC_Active ())
-	{
-		SC_PartEvent (MD_PE_TELEPORT, org, NULL, 0, 0);
+	if (SC_PartEvent (MD_PE_TELEPORT, org, NULL, 0, 0))
 		return;
-	}
 #endif
 	for (i=-16 ; i<16 ; i+=4)
 		for (j=-16 ; j<16 ; j+=4)
@@ -673,11 +646,8 @@ void R_RocketTrail (vec3_t start, vec3_t end, int type)
 	static int	tracercount;
 
 #ifdef TTQUAKE
-	if (SC_Active ())
-	{
-		SC_PartEvent (MD_PE_TRAIL, start, end, type, 0);
+	if (SC_PartEvent (MD_PE_TRAIL, start, end, type, 0))
 		return;
-	}
 #endif
 	VectorSubtract (end, start, vec);
 	len = VectorNormalize (vec);
@@ -800,28 +770,6 @@ int		r_pimat[3][3], r_piorg[3];
 int		r_pixs, r_piys, r_pixc, r_piyc;
 static int	r_pft, r_ptime1, r_ptime2, r_ptime3, r_pgrav, r_pdvel, r_ptime;
 
-#define PBITS(f)	(*(int *)&(f))
-
-static inline int R_PRound (float f)
-{
-	int		i;
-
-	__asm__ ("fmove.l %1,%0" : "=d" (i) : "f" (f));
-	return i;
-}
-
-/* (a * b) >> 16, from the 64-bit product */
-static inline int R_PMul16 (int a, int b)
-{
-	int		hi;
-
-	__asm__ ("muls.l %3,%1:%0\n\t"
-			 "move.w %1,%0\n\t"
-			 "swap %0"
-			 : "=d" (a), "=d" (hi) : "0" (a), "d" (b) : "cc");
-	return a;
-}
-
 /* the frame's view and steps, from the floats */
 static void __attribute__((noinline)) R_PartSetup (void)
 {
@@ -830,22 +778,22 @@ static void __attribute__((noinline)) R_PartSetup (void)
 
 	for (j=0 ; j<3 ; j++)
 	{
-		r_pimat[0][j] = R_PRound (vright[j] * 8192);
-		r_pimat[1][j] = R_PRound (vup[j] * 8192);
-		r_pimat[2][j] = R_PRound (vpn[j] * 8192);
-		r_piorg[j] = R_PRound (r_origin[j] * 65536);
+		r_pimat[0][j] = TT_FRound (vright[j] * 8192);
+		r_pimat[1][j] = TT_FRound (vup[j] * 8192);
+		r_pimat[2][j] = TT_FRound (vpn[j] * 8192);
+		r_piorg[j] = TT_FRound (r_origin[j] * 65536);
 	}
-	r_pixs = R_PRound (xscaleshrink * 65536);
-	r_piys = R_PRound (yscaleshrink * 65536);
-	r_pixc = R_PRound ((xcenter + 0.5) * 65536);
-	r_piyc = R_PRound ((ycenter + 0.5) * 65536);
-	r_pft = R_PRound (frametime * 65536);
-	r_ptime3 = R_PRound (frametime * 15 * 65536);
-	r_ptime2 = R_PRound (frametime * 10 * 65536);
-	r_ptime1 = R_PRound (frametime * 5 * 65536);
-	r_pgrav = R_PRound (frametime * sv_gravity.value * 0.05 * 65536);
-	r_pdvel = R_PRound (4 * frametime * 65536);
-	r_ptime = PBITS (time);
+	r_pixs = TT_FRound (xscaleshrink * 65536);
+	r_piys = TT_FRound (yscaleshrink * 65536);
+	r_pixc = TT_FRound ((xcenter + 0.5) * 65536);
+	r_piyc = TT_FRound ((ycenter + 0.5) * 65536);
+	r_pft = TT_FRound (frametime * 65536);
+	r_ptime3 = TT_FRound (frametime * 15 * 65536);
+	r_ptime2 = TT_FRound (frametime * 10 * 65536);
+	r_ptime1 = TT_FRound (frametime * 5 * 65536);
+	r_pgrav = TT_FRound (frametime * sv_gravity.value * 0.05 * 65536);
+	r_pdvel = TT_FRound (4 * frametime * 65536);
+	r_ptime = TT_FBITS (time);
 }
 
 /* a new particle's floats in fixed point */
@@ -855,8 +803,8 @@ static void __attribute__((noinline)) R_PartFix (particle_t *p)
 
 	for (j=0 ; j<3 ; j++)
 	{
-		p->iorg[j] = R_PRound (p->org[j] * 65536);
-		p->ivel[j] = R_PRound (p->vel[j] * 65536);
+		p->iorg[j] = TT_FRound (p->org[j] * 65536);
+		p->ivel[j] = TT_FRound (p->vel[j] * 65536);
 	}
 	p->iramp = (int)(p->ramp * 65536);
 	p->icolor = (int)p->color;
@@ -874,7 +822,7 @@ void R_DrawParticles (void)
 	for ( ;; )
 	{
 		kill = active_particles;
-		if (kill && PBITS (kill->die) < r_ptime)
+		if (kill && TT_FBITS (kill->die) < r_ptime)
 		{
 			active_particles = kill->next;
 			kill->next = free_particles;
@@ -890,7 +838,7 @@ void R_DrawParticles (void)
 		for ( ;; )
 		{
 			kill = p->next;
-			if (kill && PBITS (kill->die) < r_ptime)
+			if (kill && TT_FBITS (kill->die) < r_ptime)
 			{
 				p->next = kill->next;
 				kill->next = free_particles;
@@ -904,9 +852,9 @@ void R_DrawParticles (void)
 		if (p->fresh)
 			R_PartFix (p);
 		D_DrawParticle (p);
-		p->iorg[0] += R_PMul16 (p->ivel[0], r_pft);
-		p->iorg[1] += R_PMul16 (p->ivel[1], r_pft);
-		p->iorg[2] += R_PMul16 (p->ivel[2], r_pft);
+		p->iorg[0] += TT_MulFix16 (p->ivel[0], r_pft);
+		p->iorg[1] += TT_MulFix16 (p->ivel[1], r_pft);
+		p->iorg[2] += TT_MulFix16 (p->ivel[2], r_pft);
 
 		switch (p->type)
 		{
@@ -928,7 +876,7 @@ void R_DrawParticles (void)
 			else
 				p->icolor = ramp1[p->iramp >> 16];
 			for (i=0 ; i<3 ; i++)
-				p->ivel[i] += R_PMul16 (p->ivel[i], r_pdvel);
+				p->ivel[i] += TT_MulFix16 (p->ivel[i], r_pdvel);
 			p->ivel[2] -= r_pgrav;
 			break;
 
@@ -939,19 +887,19 @@ void R_DrawParticles (void)
 			else
 				p->icolor = ramp2[p->iramp >> 16];
 			for (i=0 ; i<3 ; i++)
-				p->ivel[i] -= R_PMul16 (p->ivel[i], r_pft);
+				p->ivel[i] -= TT_MulFix16 (p->ivel[i], r_pft);
 			p->ivel[2] -= r_pgrav;
 			break;
 
 		case pt_blob:
 			for (i=0 ; i<3 ; i++)
-				p->ivel[i] += R_PMul16 (p->ivel[i], r_pdvel);
+				p->ivel[i] += TT_MulFix16 (p->ivel[i], r_pdvel);
 			p->ivel[2] -= r_pgrav;
 			break;
 
 		case pt_blob2:
 			for (i=0 ; i<2 ; i++)
-				p->ivel[i] -= R_PMul16 (p->ivel[i], r_pdvel);
+				p->ivel[i] -= TT_MulFix16 (p->ivel[i], r_pdvel);
 			p->ivel[2] -= r_pgrav;
 			break;
 

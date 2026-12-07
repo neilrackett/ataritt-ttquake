@@ -9,7 +9,7 @@
  *
  * PACK_BEGIN erases the flash the pack needs, a 64 KB block at a time
  * with the interrupts back on between blocks, so the ROM3 interrupt can
- * take the TT's commands and the TT can see the progress. PACK_DATA's
+ * take the TT's commands (a retry, if the TT tires of waiting). PACK_DATA's
  * bytes go to flash a 256-byte page at a time, but the first page, the
  * pack's header, is held back until PACK_END has checked the sum: a pack
  * whose header is in flash is whole.
@@ -80,8 +80,7 @@ uint32_t md_pack_max(void) { return s_max; }
 void md_pack_forget(void) { s_id = 0; }
 uint32_t md_pack_done(void) { return s_done; }
 
-bool md_pack_begin(uint32_t id, uint32_t size, void (*progress)(unsigned),
-                   uint16_t *err) {
+bool md_pack_begin(uint32_t id, uint32_t size, uint16_t *err) {
   *err = 0;
   /* A retry of the PACK_BEGIN being served: nothing to do again. */
   if (s_writing && id == s_new_id && size == s_new_size && s_done == 0) {
@@ -106,7 +105,6 @@ bool md_pack_begin(uint32_t id, uint32_t size, void (*progress)(unsigned),
     if ((off & (BLOCK - 1u)) || step < BLOCK) step = SECTOR;
     flash_erase(flash_offset(off), step);
     off += step;
-    if (progress) progress((unsigned)((uint64_t)off * 100u / len));
   }
   s_new_id = id;
   s_new_size = size;
@@ -155,13 +153,7 @@ uint16_t md_pack_end(uint32_t id, uint32_t sum) {
   s_writing = false;
   if (s_page_fill) {
     memset(s_page + s_page_fill, 0xFF, PAGE - s_page_fill);
-    const uint32_t at = s_done - s_page_fill;
-    s_page_fill = 0;
-    if (at == 0) {
-      memcpy(s_header, s_page, PAGE);
-    } else {
-      flash_program(flash_offset(at), s_page, PAGE);
-    }
+    put_page();
   }
   /* What is in flash, and the header held back, against the TT's sum. */
   md_sum_t s = {0, 0};

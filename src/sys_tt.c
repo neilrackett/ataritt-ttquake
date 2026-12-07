@@ -55,7 +55,6 @@ extern qboolean con_debuglog;
 
 static jmp_buf quit_jmp;
 static int quit_code;
-static int in_super;
 static int restored;
 /* 0 until the video mode is set: until then Sys_Printf writes to TOS's
  * console, which afterwards would draw into the picture */
@@ -478,7 +477,6 @@ int main (int argc, char **argv)
 	parms.argv = com_argv;
 
 	old_ssp = Super (0L);
-	in_super = 1;
 	old_term = (void (*) (void))Setexc (0x102, (void *)term_handler);
 
 	printf ("TTQUAKE: %ldK for the hunk at %08lx, program at %08lx\r\n",
@@ -488,7 +486,6 @@ int main (int argc, char **argv)
 	TT_Restore ();
 	Setexc (0x102, (void *)old_term);
 	Super ((void *)old_ssp);
-	in_super = 0;
 	if (quit_code)
 	{
 		printf ("\r\nSys_Error: %s\r\n", sys_error_text);

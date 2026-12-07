@@ -32,16 +32,20 @@
 #ifndef QUAKE_MD_PROTOCOL_H
 #define QUAKE_MD_PROTOCOL_H
 
+/* sc_cart_tt.S includes this for the addresses: what follows the
+ * constants is for C only. */
+#ifndef __ASSEMBLER__
 #include <stdint.h>
+#endif
 
-#define MD_PROTOCOL_VERSION 1
+#define MD_PROTOCOL_VERSION 2
 
 /* ------------------------------------------------------------------ */
 /* ROM4 window ($FA0000), byte offsets                                  */
 /* ------------------------------------------------------------------ */
 
-#define MD_ROM4_BASE 0xFA0000UL
-#define MD_ROM3_BASE 0xFB0000UL
+#define MD_ROM4_BASE 0xFA0000
+#define MD_ROM3_BASE 0xFB0000
 
 #define MD_HEADER_SIZE 0x0400 /* cartridge header and boot stub */
 
@@ -69,6 +73,7 @@
 
 #define MD_TOKEN_OFFSET 0xF000 /* the MD writes the ST's token here    */
 #define MD_SEED_OFFSET 0xF004  /* the next token's seed                */
+#define MD_CMD_MAGIC 0xABCD    /* the first word of every command      */
 #define MD_READY_OFFSET 0xF00A /* both bytes MD_READY_MAGIC when up     */
 #define MD_READY_MAGIC 0x51    /* 'Q'                                   */
 
@@ -87,7 +92,6 @@
 
 #define MD_ST_MAGIC 0      /* MD_STATUS_MAGIC once the firmware is up  */
 #define MD_ST_PROTO 1      /* MD_PROTOCOL_VERSION                      */
-#define MD_ST_HEARTBEAT 2  /* counts up in the MD's main loop          */
 #define MD_ST_READY_SEQ 3  /* seq of the newest finished frame         */
 #define MD_ST_VIEW_ROW 4   /* its bytes a row (the view's width x 2)   */
 #define MD_ST_VIEW_H 5     /* its rows                                 */
@@ -96,13 +100,11 @@
 #define MD_ST_CHKERRS 8    /* checksum errors the decoder saw          */
 #define MD_ST_DROPS 9      /* commands dropped, the queue full         */
 #define MD_ST_CAPS 10      /* MD_CAP_*                                 */
-#define MD_ST_LAST_CMD 11  /* the last command run                     */
 #define MD_ST_FRAMES 12    /* frames drawn (low 16 bits)               */
 #define MD_ST_PACK_STATE 13 /* MD_PACK_*                               */
 #define MD_ST_PACK_ID 14   /* 2 words: the pack in flash, or 0         */
 #define MD_ST_PACK_DONE 16 /* 2 words: bytes of it written so far      */
 #define MD_ST_PACK_MAX_KB 18 /* the flash a pack may have, KB          */
-#define MD_ST_PROGRESS 19  /* 0-100 while flash is erased              */
 #define MD_ST_RENDER_US 20 /* the last frame: drawing it, us           */
 #define MD_ST_C2P_US 21    /* the last frame: its planes, us           */
 #define MD_ST_EDGES 22     /* the last frame's counts: edges           */
@@ -114,7 +116,6 @@
 #define MD_ST_WORLD_US 28  /* the world (edges and spans), us          */
 #define MD_ST_MODELS_US 29 /* entities and particles, us               */
 #define MD_ST_OVERFLOWS 30 /* MD_OVF_* this frame                      */
-#define MD_ST_FRAME_KB 31  /* the frame's records, KB                  */
 #define MD_ST_ANSWER 32    /* the ask word of the last HELLO, PACK_BEGIN
                               or PACK_END run, once it has run          */
 
@@ -141,7 +142,7 @@
 #define MD_OVF_SURFS 0x0002
 #define MD_OVF_SPANS 0x0004
 #define MD_OVF_CACHE 0x0008 /* a surface too large for the cache      */
-#define MD_OVF_POSES 0x0010 /* a model's pose did not fit             */
+#define MD_OVF_POSES 0x0010 /* an entity or its pose did not fit       */
 #define MD_OVF_PARTS 0x0020
 
 /* ------------------------------------------------------------------ */
@@ -162,13 +163,10 @@
 #define MD_CMD_HELLO 0x0040
 #define MD_HELLO_MAGIC 0x5155414BUL /* 'QUAK' */
 
-/* IDLE (sync). Nothing; the first contact. */
-#define MD_CMD_IDLE 0x0041
-
 /* PACK_BEGIN (write). d3 = pack id, d4 = its bytes, d5 = ask. If the
  * flash holds that pack, finished, MD_ST_PACK_STATE goes READY at once.
- * Otherwise the MD erases enough flash (ERASING, with MD_ST_PROGRESS),
- * then takes PACK_DATA (WRITING). The same PACK_BEGIN again, before any
+ * Otherwise the MD erases enough flash (ERASING), then takes PACK_DATA
+ * (WRITING). The same PACK_BEGIN again, before any
  * PACK_DATA, changes nothing (a retry whose first try got through). */
 #define MD_CMD_PACK_BEGIN 0x0042
 
@@ -193,11 +191,7 @@
  * the last, into MD_FRAME_OFFSET, then sets MD_ST_READY_SEQ. */
 #define MD_CMD_FRAME 0x0046
 #define MD_FRAME_MAX_BYTES (12 * 1024) /* all of a frame's parts */
-
-/* TEST (write). d3 = frame seq, d4 = (w << 16) | h (the view's pixels),
- * d5 = pattern. A test picture published as a frame is, for UPTEST-like
- * checks of the copy without a level. */
-#define MD_CMD_TEST 0x0047
+#define MD_MAX_ENTS 127                /* MD_REC_ENT records a frame   */
 
 /* ------------------------------------------------------------------ */
 /* A frame's records                                                    */
@@ -213,26 +207,22 @@
 #define MD_V_ORG 0      /* 6 words: r_refdef.vieworg, 3 floats       */
 #define MD_V_ANGLES 6   /* 6 words: r_refdef.viewangles              */
 #define MD_V_FOVX 12    /* 2 words: fov_x                             */
-#define MD_V_FOVY 14    /* 2 words: fov_y                             */
-#define MD_V_TIME 16    /* 2 words: cl.time, float                    */
-#define MD_V_OLDTIME 18 /* 2 words: cl.oldtime, float                 */
-#define MD_V_W 20       /* the view's pixels across (multiple of 8)   */
-#define MD_V_H 21       /* and down                                    */
-#define MD_V_LEAF 22    /* the view's leaf in the world              */
-#define MD_V_FLAGS 23   /* MD_VF_*                                     */
-#define MD_V_AMBIENT 24 /* r_refdef.ambientlight                       */
-#define MD_V_GRAVITY 25 /* sv_gravity, for the particles               */
-#define MD_V_MIPCAP 26  /* d_mipcap: no mip finer than this (0-3)      */
-#define MD_V_PARTSKIP 27 /* r_particles: one particle in n, 0 none      */
-#define MD_VIEW_WORDS 28
+#define MD_V_TIME 14    /* 2 words: cl.time, float                    */
+#define MD_V_OLDTIME 16 /* 2 words: cl.oldtime, float                 */
+#define MD_V_W 18       /* the view's pixels across (multiple of 8)   */
+#define MD_V_H 19       /* and down                                    */
+#define MD_V_LEAF 20    /* the view's leaf in the world              */
+#define MD_V_FLAGS 21   /* MD_VF_*                                     */
+#define MD_V_AMBIENT 22 /* r_refdef.ambientlight                       */
+#define MD_V_GRAVITY 23 /* sv_gravity, for the particles               */
+#define MD_V_MIPCAP 24  /* d_mipcap: no mip finer than this (0-3)      */
+#define MD_V_PARTSKIP 25 /* r_particles: one particle in n, 0 none      */
+#define MD_VIEW_WORDS 26
 
-#define MD_VF_WARP 0x0001    /* under water: warp the view (D_WarpScreen) */
-#define MD_VF_NOVIS 0x0002   /* r_novis: every leaf                       */
 #define MD_VF_FULLBRIGHT 0x0004 /* r_fullbright                           */
 
-/* The leaves the view can see (Mod_LeafPVS of MD_V_LEAF, or under water
- * the two leaves' together): bit i (byte i >> 3, bit i & 7, bytes high
- * first in each word) is leaf i + 1. */
+/* The leaves the view can see (Mod_LeafPVS of MD_V_LEAF): bit i (byte
+ * i >> 3, bit i & 7, bytes high first in each word) is leaf i + 1. */
 #define MD_REC_PVS 0x02
 
 /* d_lightstylevalue[0..63], as the TT's R_AnimateLight leaves them. */
@@ -265,11 +255,11 @@
 #define MD_POSE_BBOX_WORDS 4
 
 #define MD_EF_VIEWMODEL 0x0001 /* the gun: drawn last, at its own depth */
-#define MD_EF_STATIC 0x0002    /* a static entity                     */
 
 /* Particle effects, as the client asked for them since the last frame.
  * Each event: a word of its type, a word of its length in words, then
- * those words (floats are 2 words, a vector 6). */
+ * those words: org, a vector (6 words, 3 floats), and for some types
+ * more (MD_PEA_*). The MD clears its particles with each PACK_BEGIN. */
 #define MD_REC_PARTS 0x06
 #define MD_PE_EXPLOSION 1  /* org                        R_ParticleExplosion */
 #define MD_PE_BLOB 2       /* org                        R_BlobExplosion     */
@@ -279,8 +269,18 @@
 #define MD_PE_TRAIL 6      /* start, end, type           R_RocketTrail       */
 #define MD_PE_ENTITY 7     /* org                        R_EntityParticles   */
 #define MD_PE_EXPLOSION2 8 /* org, colorstart, colorlength                  */
-#define MD_PE_CLEAR 9      /* none: R_ClearParticles                        */
 #define MD_PE_DARKFIELD 10 /* org                        R_DarkFieldParticles */
+#define MD_PEA_ORG 0       /* 6 words: org, or a trail's start            */
+#define MD_PEA_VEC 6       /* 6 words: EFFECT's dir, TRAIL's end          */
+#define MD_PEA_EFFECT_COLOR 12
+#define MD_PEA_EFFECT_COUNT 13
+#define MD_PEA_TRAIL_TYPE 12
+#define MD_PEA_X2_START 6  /* EXPLOSION2's colorstart and colorlength     */
+#define MD_PEA_X2_LENGTH 7
+#define MD_PE_WORDS 6      /* an event of org alone                       */
+#define MD_PE_EFFECT_WORDS 14
+#define MD_PE_TRAIL_WORDS 13
+#define MD_PE_X2_WORDS 8
 
 /* ------------------------------------------------------------------ */
 /* The level pack                                                       */
@@ -295,6 +295,12 @@
 #define MD_PACK_HEADER_BYTES 256
 
 #define MD_MAX_MODELS 256 /* MAX_MODELS */
+/* the models table: cl.model_precache, and a few the TT loads itself */
+#define MD_MAX_PACK_MODELS (MD_MAX_MODELS + 8)
+#define MD_MAX_BSPS 32         /* the world and the b_*.bsp files       */
+#define MD_MAX_ALIAS_VERTS 340 /* an alias model's vertices (Chthon 325) */
+
+#ifndef __ASSEMBLER__
 
 typedef struct {
   uint32_t magic;
@@ -403,10 +409,9 @@ typedef struct {
   int16_t anim_total, anim_min, anim_max;
   int16_t anim_next;       /* texture number, -1 none */
   int16_t alternate_anims; /* texture number, -1 none */
-  uint16_t flags;          /* MD_TXF_* */
+  uint16_t reserved;       /* 0 */
   uint32_t offsets[4];
 } md_ptexture_t;
-#define MD_TXF_SKY 0x0001
 
 typedef struct {
   float mins[3], maxs[3];
@@ -418,8 +423,9 @@ typedef struct {
 
 /* MD_PKF_LIGHT4: each face's light, a style after another, is a byte of
  * the samples' least, a byte of their range, then a nibble a sample (the
- * first high): least + (n * range + 7) / 15. lightofs is the offset of
- * the first style's two bytes. */
+ * first high): least + (n * range + 7) / 15 (md_light4). lightofs is the
+ * offset of the first style's two bytes. Without it, a byte a sample.
+ * md_light_bytes gives a style's bytes, either way. */
 
 /* An alias model: the triangles and skins, and no frames, which the TT
  * sends as each entity's pose. The skins may be smaller than the model's
@@ -467,6 +473,32 @@ static inline uint32_t md_get32(const uint16_t *p) {
   return (uint32_t)p[0] | ((uint32_t)p[1] << 16);
 }
 
+/* A float as its 32 bits, low word first. */
+static inline void md_put_f(uint16_t *p, float f) {
+  union { float f; uint32_t u; } v;
+  v.f = f;
+  md_put32(p, v.u);
+}
+
+static inline float md_get_f(const uint16_t *p) {
+  union { float f; uint32_t u; } v;
+  v.u = md_get32(p);
+  return v.f;
+}
+
+/* MD_PKF_LIGHT4: a style's bytes for a face of n samples, and a sample
+ * from its nibble; without it, a byte a sample. */
+static inline unsigned md_light_bytes(unsigned n, int light4) {
+  return light4 ? 2u + ((n + 1u) >> 1) : n;
+}
+
+static inline unsigned md_light4(unsigned least, unsigned range,
+                                 unsigned nibble) {
+  /* (x * 4370) >> 16 is x / 15 for x to 4693, and x is at most
+   * 15 * 255 + 7: no divide */
+  return least + (((nibble * range + 7u) * 4370u) >> 16);
+}
+
 /* Unpack n bytes carried ST-style (high byte first in each word). */
 static inline void md_get_bytes(uint8_t *dst, const uint16_t *src,
                                 unsigned n) {
@@ -499,5 +531,7 @@ static inline void md_sum(md_sum_t *s, const uint8_t *p, unsigned n) {
 static inline uint32_t md_sum_value(const md_sum_t *s) {
   return s->a ^ (s->b << 16) ^ (s->b >> 16);
 }
+
+#endif /* __ASSEMBLER__ */
 
 #endif /* QUAKE_MD_PROTOCOL_H */

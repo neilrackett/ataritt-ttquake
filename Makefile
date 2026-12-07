@@ -51,7 +51,7 @@ CFLAGS := -m68020-60 -mtune=68030 -O2 -fomit-frame-pointer -fno-strict-aliasing 
 	-Wno-format-truncation -Wno-restrict -Wno-unused-value -Wno-dangling-pointer \
 	-Wno-array-parameter -Wno-trigraphs \
 	-DTTQUAKE -Isidecart/include $(OPTFLAGS)
-ASFLAGS := -m68020-60 -mtune=68030 -DTTQUAKE $(OPTFLAGS)
+ASFLAGS := -m68020-60 -mtune=68030 -DTTQUAKE -Isidecart/include $(OPTFLAGS)
 
 # id's engine
 QUAKE := cl_demo cl_input cl_main cl_parse cl_tent chase cmd common console \

@@ -143,7 +143,7 @@ void R_PushDlights (void)
 		if (l->die < cl.time || !l->radius)
 			continue;
 #ifdef TTQUAKE
-		if (l->flash && !r_muzzlelight.value)
+		if (l->flash)
 			continue;
 #endif
 		R_MarkLights ( l, 1<<i, cl.worldmodel->nodes );

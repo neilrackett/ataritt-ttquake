@@ -82,9 +82,10 @@ void VID_SetView (vrect_t *r);		// aligns screen.c's view rectangle
 void VID_GetView3D (vrect_t *r);	// the 3D view, in its own pixels
 void VID_Begin3D (void);			// the renderer sees the 3D view as vid
 void VID_End3D (void);
-void VID_ViewDrawn (void);
+void VID_ViewDrawn (void);			// the TT drew the view this frame
+void VID_ViewSidecart (void);		// the SidecarT draws it this frame
 void VID_MarkRows (int y, int h);	// the 2D drew rows y to y+h-1
-void VID_TileClearView (int x, int y, int w, int h);
+void VID_TileClearView (int x, int y, int w, int h);	// no tile over the 3D
 #endif
 // flushes the given rectangles from the view buffer to the screen
 

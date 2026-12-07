@@ -26,7 +26,6 @@ extern cvar_t	r_drawviewmodel;
 extern cvar_t	r_particles;
 extern cvar_t	d_mipcap;
 extern cvar_t	sv_gravity;
-extern qboolean	r_fov_greater_than_90;
 
 /* The token wait's passes: about a second for the first contact, a
  * quarter after (ROTT's, for a 68030, which reads the cartridge four
@@ -47,13 +46,10 @@ static qboolean	sc_failed;		// it stopped answering: the TT draws
 static unsigned long	sc_packid;
 static unsigned short	sc_ask;
 
-// the pack's models, as SC_ModelIndex finds them
-static model_t	*sc_models[MD_MAX_MODELS + 8];
-static int		sc_nummodels;
-
 // this frame's records, made by SC_RenderView, sent by SC_SendFrame
 static unsigned short	rec[MD_FRAME_MAX_BYTES / 2];
 static int		recn;
+static int		rec_ents;		// MD_REC_ENT records
 static qboolean	rec_made;
 static unsigned short	rec_ovf;
 
@@ -67,11 +63,12 @@ static unsigned short	sc_seq;			// the last sent
 static unsigned short	sc_inflight;	// 0 for none
 static int		sc_inflight_w, sc_inflight_h;
 
-// sc_stats
+// sc_stats: the most of each count in a frame (MD_ST_EDGES on), and every
+// overflow
+#define ST_COUNTS	(MD_ST_PARTS - MD_ST_EDGES + 1)
 static int		st_frames;
 static unsigned long	st_wait, st_render, st_words, st_t0;
-static unsigned		st_edges, st_surfs, st_spans, st_builds, st_alias,
-					st_parts, st_ovf;
+static unsigned		st_max[ST_COUNTS], st_ovf;
 
 /*
 ==============================================================================
@@ -252,7 +249,6 @@ void SC_Init (void)
 	static unsigned short	hello;
 	char	text[MD_RESULT_SIZE];
 	int		rc;
-	unsigned long	t;
 
 	Cvar_RegisterVariable (&sc_draw);
 	Cvar_RegisterVariable (&sc_pipeline);
@@ -305,22 +301,6 @@ THE LEVEL
 ==============================================================================
 */
 
-void SC_SetModels (model_t **models, int n)
-{
-	memcpy (sc_models, models, n * sizeof (*models));
-	sc_nummodels = n;
-}
-
-int SC_ModelIndex (model_t *m)
-{
-	int		i;
-
-	for (i = 1; i < sc_nummodels; i++)
-		if (sc_models[i] == m)
-			return i;
-	return 0;
-}
-
 unsigned long SC_PackMax (void)
 {
 	unsigned long	kb;
@@ -334,8 +314,7 @@ unsigned long SC_PackMax (void)
 /* 1: the pack is in flash already; 0: send it; -1: it failed */
 int SC_PackBegin (unsigned long id, unsigned long size)
 {
-	unsigned long	t;
-	int		state, last = -1;
+	int		state;
 
 	SC_BusBegin ();
 	// the erase is done before the answer
@@ -442,20 +421,11 @@ static unsigned short *SC_Rec (int type, int words)
 	return p + 2;
 }
 
-static void SC_PutF (unsigned short *p, float f)
-{
-	union { float f; unsigned long u; } v;
-
-	v.f = f;
-	p[0] = (unsigned short)v.u;
-	p[1] = (unsigned short)(v.u >> 16);
-}
-
 static void SC_PutV (unsigned short *p, const float *v)
 {
-	SC_PutF (p, v[0]);
-	SC_PutF (p + 2, v[1]);
-	SC_PutF (p + 4, v[2]);
+	md_put_f (p, v[0]);
+	md_put_f (p + 2, v[1]);
+	md_put_f (p + 4, v[2]);
 }
 
 /*
@@ -463,47 +433,50 @@ static void SC_PutV (unsigned short *p, const float *v)
 SC_PartEvent
 
 A particle effect, as r_part.c was asked for it: a and b are vectors,
-i0 and i1 numbers, as the type takes them (quake_md_protocol.h)
+i0 and i1 numbers, as the type takes them (quake_md_protocol.h). True if
+the cartridge draws the view, and will make the particles.
 ================
 */
-void SC_PartEvent (int type, const float *a, const float *b, int i0, int i1)
+qboolean SC_PartEvent (int type, const float *a, const float *b, int i0,
+		int i1)
 {
 	int		words;
 	unsigned short	*p;
 
+	if (!SC_Active ())
+		return false;
 	switch (type)
 	{
-	case MD_PE_EFFECT:		words = 14; break;
-	case MD_PE_TRAIL:		words = 13; break;
-	case MD_PE_EXPLOSION2:	words = 8; break;
-	case MD_PE_CLEAR:		words = 0; partn = 0; break;
-	default:				words = 6; break;
+	case MD_PE_EFFECT:		words = MD_PE_EFFECT_WORDS; break;
+	case MD_PE_TRAIL:		words = MD_PE_TRAIL_WORDS; break;
+	case MD_PE_EXPLOSION2:	words = MD_PE_X2_WORDS; break;
+	default:				words = MD_PE_WORDS; break;
 	}
 	if (partn + 2 + words > PARTWORDS)
-		return;
+		return true;
 	p = parts + partn;
 	p[0] = type;
 	p[1] = words;
 	p += 2;
-	if (words >= 6)
-		SC_PutV (p, a);
+	SC_PutV (p + MD_PEA_ORG, a);
 	switch (type)
 	{
 	case MD_PE_EFFECT:
-		SC_PutV (p + 6, b);
-		p[12] = i0;
-		p[13] = i1;
+		SC_PutV (p + MD_PEA_VEC, b);
+		p[MD_PEA_EFFECT_COLOR] = i0;
+		p[MD_PEA_EFFECT_COUNT] = i1;
 		break;
 	case MD_PE_TRAIL:
-		SC_PutV (p + 6, b);
-		p[12] = i0;
+		SC_PutV (p + MD_PEA_VEC, b);
+		p[MD_PEA_TRAIL_TYPE] = i0;
 		break;
 	case MD_PE_EXPLOSION2:
-		p[6] = i0;
-		p[7] = i1;
+		p[MD_PEA_X2_START] = i0;
+		p[MD_PEA_X2_LENGTH] = i1;
 		break;
 	}
 	partn += 2 + words;
+	return true;
 }
 
 /* what the view can see, as the cartridge will draw it: for leaving out
@@ -543,12 +516,14 @@ static unsigned short *SC_EntRec (entity_t *e, int model, int flags, int frame,
 {
 	unsigned short	*p;
 
-	p = SC_Rec (MD_REC_ENT, MD_ENT_WORDS + extra);
+	p = rec_ents < MD_MAX_ENTS ?
+			SC_Rec (MD_REC_ENT, MD_ENT_WORDS + extra) : NULL;
 	if (!p)
 	{
 		rec_ovf |= MD_OVF_POSES;
 		return NULL;
 	}
+	rec_ents++;
 	p[MD_E_MODEL] = model;
 	p[MD_E_FLAGS] = flags;
 	p[MD_E_FRAME] = frame;
@@ -556,6 +531,22 @@ static unsigned short *SC_EntRec (entity_t *e, int model, int flags, int frame,
 	SC_PutV (p + MD_E_ORG, e->origin);
 	SC_PutV (p + MD_E_ANGLES, e->angles);
 	return p;
+}
+
+/* which of a group's n members is shown now, from the intervals iv at
+ * which each ends, as id's renderer chooses it */
+static int SC_GroupPick (const float *iv, int n, float syncbase)
+{
+	float	full, time, target;
+	int		i;
+
+	full = iv[n - 1];
+	time = cl.time + syncbase;
+	target = time - ((int)(time / full)) * full;
+	for (i = 0; i < n - 1; i++)
+		if (iv[i] > target)
+			break;
+	return i;
 }
 
 /* an alias model's frame and skin, as R_AliasSetupFrame and
@@ -568,8 +559,8 @@ static void SC_AliasEnt (entity_t *e, int model, int flags)
 	maliasskindesc_t	*sd;
 	maliasskingroup_t	*sg;
 	trivertx_t		*verts, *bmin, *bmax;
-	float			*iv, full, time, target, lo, hi, m, r2;
-	int				frame, i, j, n, skin, flat;
+	float			lo, hi, m, r2;
+	int				frame, i, j, skin, flat;
 	unsigned short	*p;
 
 	h = Mod_Extradata (e->model);
@@ -587,14 +578,8 @@ static void SC_AliasEnt (entity_t *e, int model, int flags)
 	else
 	{
 		group = (maliasgroup_t *)((byte *)h + h->frames[frame].frame);
-		iv = (float *)((byte *)h + group->intervals);
-		n = group->numframes;
-		full = iv[n - 1];
-		time = cl.time + e->syncbase;
-		target = time - ((int)(time / full)) * full;
-		for (i = 0; i < n - 1; i++)
-			if (iv[i] > target)
-				break;
+		i = SC_GroupPick ((float *)((byte *)h + group->intervals),
+				group->numframes, e->syncbase);
 		verts = (trivertx_t *)((byte *)h + group->frames[i].frame);
 		bmin = &group->frames[i].bboxmin;
 		bmax = &group->frames[i].bboxmax;
@@ -619,22 +604,12 @@ static void SC_AliasEnt (entity_t *e, int model, int flags)
 	if (skin >= pm->numskins || skin < 0)
 		skin = 0;
 	sd = (maliasskindesc_t *)((byte *)h + h->skindesc);
-	flat = 0;
-	for (i = 0; i < skin; i++)
-		flat += sd[i].type == ALIAS_SKIN_GROUP ?
-				((maliasskingroup_t *)((byte *)h + sd[i].skin))->numskins : 1;
+	flat = SC_FlatSkin (h, skin);
 	if (sd[skin].type == ALIAS_SKIN_GROUP)
 	{
 		sg = (maliasskingroup_t *)((byte *)h + sd[skin].skin);
-		iv = (float *)((byte *)h + sg->intervals);
-		n = sg->numskins;
-		full = iv[n - 1];
-		time = cl.time + e->syncbase;
-		target = time - ((int)(time / full)) * full;
-		for (i = 0; i < n - 1; i++)
-			if (iv[i] > target)
-				break;
-		flat += i;
+		flat += SC_GroupPick ((float *)((byte *)h + sg->intervals),
+				sg->numskins, e->syncbase);
 	}
 
 	p = SC_EntRec (e, model, flags, 0, flat,
@@ -653,29 +628,17 @@ static int SC_SpriteFrame (entity_t *e)
 {
 	msprite_t		*s;
 	mspritegroup_t	*g;
-	float			*iv, full, time, target;
-	int				frame, i, n, flat;
+	int				frame, flat;
 
 	s = e->model->cache.data;
 	frame = e->frame;
 	if (frame >= s->numframes || frame < 0)
 		frame = 0;
-	flat = 0;
-	for (i = 0; i < frame; i++)
-		flat += s->frames[i].type == SPR_SINGLE ? 1 :
-				((mspritegroup_t *)s->frames[i].frameptr)->numframes;
+	flat = SC_FlatFrame (s, frame);
 	if (s->frames[frame].type == SPR_SINGLE)
 		return flat;
 	g = (mspritegroup_t *)s->frames[frame].frameptr;
-	iv = g->intervals;
-	n = g->numframes;
-	full = iv[n - 1];
-	time = cl.time + e->syncbase;
-	target = time - ((int)(time / full)) * full;
-	for (i = 0; i < n - 1; i++)
-		if (iv[i] > target)
-			break;
-	return flat + i;
+	return flat + SC_GroupPick (g->intervals, g->numframes, e->syncbase);
 }
 
 static void SC_Entity (entity_t *e, int flags)
@@ -735,16 +698,16 @@ qboolean SC_RenderView (void)
 	V_SetContentsColor (leaf->contents);
 
 	recn = 0;
+	rec_ents = 0;
 	rec_ovf = 0;
 	SC_FrustumSetup ();
 
 	p = SC_Rec (MD_REC_VIEW, MD_VIEW_WORDS);
 	SC_PutV (p + MD_V_ORG, r_refdef.vieworg);
 	SC_PutV (p + MD_V_ANGLES, r_refdef.viewangles);
-	SC_PutF (p + MD_V_FOVX, r_refdef.fov_x);
-	SC_PutF (p + MD_V_FOVY, r_refdef.fov_y);
-	SC_PutF (p + MD_V_TIME, cl.time);
-	SC_PutF (p + MD_V_OLDTIME, cl.oldtime);
+	md_put_f (p + MD_V_FOVX, r_refdef.fov_x);
+	md_put_f (p + MD_V_TIME, cl.time);
+	md_put_f (p + MD_V_OLDTIME, cl.oldtime);
 	p[MD_V_W] = r_refdef.vrect.width;
 	p[MD_V_H] = r_refdef.vrect.height;
 	p[MD_V_LEAF] = leaf - cl.worldmodel->leafs;
@@ -783,10 +746,9 @@ qboolean SC_RenderView (void)
 			if (dl->die < cl.time || !dl->radius)
 				continue;
 			SC_PutV (p + MD_DL_ORG, dl->origin);
-			SC_PutF (p + MD_DL_RADIUS, dl->radius);
-			SC_PutF (p + MD_DL_MINLIGHT, dl->minlight);
-			p[MD_DL_FLAGS] = dl->flash && !r_muzzlelight.value ?
-					MD_DLF_MODELS : 0;
+			md_put_f (p + MD_DL_RADIUS, dl->radius);
+			md_put_f (p + MD_DL_MINLIGHT, dl->minlight);
+			p[MD_DL_FLAGS] = dl->flash ? MD_DLF_MODELS : 0;
 			p += MD_DLIGHT_WORDS;
 			n--;
 		}
@@ -811,7 +773,7 @@ qboolean SC_RenderView (void)
 				num = ef->leaf - cl.worldmodel->leafs - 1;
 				if (num >= 0 && (vis[num >> 3] & (1 << (num & 7))))
 				{
-					SC_Entity (e, MD_EF_STATIC);
+					SC_Entity (e, 0);
 					break;
 				}
 			}
@@ -898,6 +860,7 @@ qboolean SC_WaitFrame (int w, int h)
 {
 	unsigned long	t, t0;
 	qboolean		ok;
+	unsigned		i, n;
 
 	if (!sc_inflight)
 		return false;
@@ -929,34 +892,28 @@ qboolean SC_WaitFrame (int w, int h)
 			st_t0 = t;
 		st_wait += t - t0;
 		st_render += STATUS[MD_ST_RENDER_US];
-		// the most of each count in a frame, and every overflow
-		if (STATUS[MD_ST_EDGES] > st_edges)
-			st_edges = STATUS[MD_ST_EDGES];
-		if (STATUS[MD_ST_SURFS] > st_surfs)
-			st_surfs = STATUS[MD_ST_SURFS];
-		if (STATUS[MD_ST_SPANS] > st_spans)
-			st_spans = STATUS[MD_ST_SPANS];
-		if (STATUS[MD_ST_BUILDS] > st_builds)
-			st_builds = STATUS[MD_ST_BUILDS];
-		if (STATUS[MD_ST_ALIAS] > st_alias)
-			st_alias = STATUS[MD_ST_ALIAS];
-		if (STATUS[MD_ST_PARTS] > st_parts)
-			st_parts = STATUS[MD_ST_PARTS];
-		st_ovf |= STATUS[MD_ST_OVERFLOWS];
+		for (i = 0; i < ST_COUNTS; i++)
+		{
+			n = STATUS[MD_ST_EDGES + i];
+			if (n > st_max[i])
+				st_max[i] = n;
+		}
+		st_ovf |= STATUS[MD_ST_OVERFLOWS] | rec_ovf;
 		if (++st_frames == 100)
 		{
 			Con_Printf ("SidecarT: 100 frames in %lu ms; %lu ms waiting, "
 					"%lu us drawing and %lu words sent a frame\n",
 					(t - st_t0) * 5, st_wait * 5, st_render / 100,
 					st_words / 100);
+			// in MD_ST_EDGES' order
 			Con_Printf ("SidecarT: at most %u edges, %u surfaces, %u spans, "
 					"%u built, %u models, %u particles; overflows %x\n",
-					st_edges, st_surfs, st_spans, st_builds, st_alias,
-					st_parts, st_ovf);
+					st_max[0], st_max[1], st_max[2], st_max[3], st_max[4],
+					st_max[5], st_ovf);
 			st_frames = 0;
 			st_wait = st_render = st_words = 0;
-			st_edges = st_surfs = st_spans = st_builds = st_alias = 0;
-			st_parts = st_ovf = 0;
+			memset (st_max, 0, sizeof (st_max));
+			st_ovf = 0;
 		}
 	}
 	SC_BusEnd ();

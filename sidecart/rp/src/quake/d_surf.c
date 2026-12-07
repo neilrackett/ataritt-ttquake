@@ -223,7 +223,7 @@ static void R_BuildLightMap(const rbsp_t *b, const md_pface_t *f,
   for (i = 0; i < size; i++) blocklights[i] = r_refdef.ambientlight << 8;
 
   if (f->lightofs >= 0) {
-    const int step = pk_light4 ? 2 + ((size + 1) >> 1) : size;
+    const unsigned step = md_light_bytes((unsigned)size, pk_light4);
     uint32_t ofs = (uint32_t)f->lightofs;
     for (int maps = 0; maps < 4 && f->styles[maps] != 255; maps++) {
       const unsigned scale = lightadj[maps]; /* 8.8 */
@@ -234,7 +234,7 @@ static void R_BuildLightMap(const rbsp_t *b, const md_pface_t *f,
         for (i = 0; i < size; i++) {
           unsigned nib = p[2 + (i >> 1)];
           nib = (i & 1) ? (nib & 15) : (nib >> 4);
-          blocklights[i] += (lo + (nib * range + 7) / 15) * scale;
+          blocklights[i] += md_light4(lo, range, nib) * scale;
         }
       } else {
         for (i = 0; i < size; i++) blocklights[i] += p[i] * scale;

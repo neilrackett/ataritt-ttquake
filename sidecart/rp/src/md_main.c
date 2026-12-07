@@ -4,9 +4,9 @@
  *
  * File: md_main.c
  * Description: MD/QUAKE command handling, after the ROTT Accelerator's:
- *              the level pack, frames and test frames, published in the
- *              ROM4 status block. Platform-free, so EmuMD can run it;
- *              emul.c brings the Pico up and calls it.
+ *              the level pack and frames, published in the ROM4 status
+ *              block. Platform-free, so EmuMD can run it; emul.c
+ *              brings the Pico up and calls it.
  *
  * Commands arrive decoded and acknowledged by the ROM3 interrupt
  * (md_proto.c); md_main_poll() takes them in order and does the work. A
@@ -56,6 +56,10 @@ static inline void status_set(unsigned word, uint16_t value) {
   s_status[word] = value;
 }
 
+static inline uint16_t sat16(uint32_t value) {
+  return value > 65535u ? 65535u : (uint16_t)value;
+}
+
 static inline void status_set32(unsigned word, uint32_t value) {
   s_status[word] = (uint16_t)value;
   s_status[word + 1] = (uint16_t)(value >> 16);
@@ -103,9 +107,8 @@ static void publish_frame(uint16_t seq, unsigned w, unsigned h,
                           uint32_t render_us, uint32_t c2p_us) {
   status_set(MD_ST_VIEW_ROW, (uint16_t)(w * 2));
   status_set(MD_ST_VIEW_H, (uint16_t)h);
-  status_set(MD_ST_RENDER_US,
-             (uint16_t)(render_us > 65535u ? 65535u : render_us));
-  status_set(MD_ST_C2P_US, (uint16_t)(c2p_us > 65535u ? 65535u : c2p_us));
+  status_set(MD_ST_RENDER_US, sat16(render_us));
+  status_set(MD_ST_C2P_US, sat16(c2p_us));
   status_set(MD_ST_FRAMES, ++s_frames);
   __dmb();
   status_set(MD_ST_READY_SEQ, seq);
@@ -126,9 +129,20 @@ static void answer(const uint16_t *w) {
   status_set(MD_ST_ANSWER, w[4]);
 }
 
-static void cmd_hello(const uint16_t *w, uint32_t n) {
+/* The pack in flash for the renderer, or forgotten if it makes no
+ * sense, so that the TT sends it again. */
+static bool use_pack(void) {
+  if (MDQ_SetPack(md_pack_base())) return true;
+  md_pack_forget();
+  add_error(MD_ERR_PACK_BAD);
+  write_result(MD_NAME ": the pack makes no sense");
+  publish_pack(MD_PACK_ERROR);
+  return false;
+}
+
+static void cmd_hello(const uint16_t *w) {
   char text[96];
-  if (n < 6 || md_get32(w) != MD_HELLO_MAGIC) {
+  if (md_get32(w) != MD_HELLO_MAGIC) {
     add_error(MD_ERR_BAD_CMD);
     return;
   }
@@ -147,27 +161,13 @@ static void cmd_hello(const uint16_t *w, uint32_t n) {
   DPRINTF("HELLO: %s\n", text);
 }
 
-static void pack_progress(unsigned percent) {
-  status_set(MD_ST_PROGRESS, (uint16_t)percent);
-}
-
-static void cmd_pack_begin(const uint16_t *w, uint32_t n) {
+static void cmd_pack_begin(const uint16_t *w) {
   uint16_t err = 0;
-  if (n < 6) {
-    add_error(MD_ERR_BAD_CMD);
-    return;
-  }
   const uint32_t id = md_get32(w), size = md_get32(w + 2);
   MDQ_SetPack(NULL);
-  status_set(MD_ST_PROGRESS, 0);
   publish_pack(MD_PACK_ERASING);
-  if (md_pack_begin(id, size, pack_progress, &err)) {
-    if (!MDQ_SetPack(md_pack_base())) {
-      add_error(MD_ERR_PACK_BAD);
-      write_result(MD_NAME ": the pack makes no sense");
-      publish_pack(MD_PACK_ERROR);
-    } else {
-      status_set(MD_ST_PROGRESS, 100);
+  if (md_pack_begin(id, size, &err)) {
+    if (use_pack()) {
       publish_pack(MD_PACK_READY);
       DPRINTF("PACK %08lx: in flash already\n", (unsigned long)id);
     }
@@ -176,7 +176,6 @@ static void cmd_pack_begin(const uint16_t *w, uint32_t n) {
     write_result(MD_NAME ": the pack is too large for the flash");
     publish_pack(MD_PACK_ERROR);
   } else {
-    status_set(MD_ST_PROGRESS, 100);
     publish_pack(MD_PACK_WRITING);
   }
   answer(w);
@@ -186,10 +185,6 @@ static void cmd_pack_data(const uint16_t *w, uint32_t n) {
   /* the view's chunky buffer, free while a pack is written: no frame is
    * drawn until it is done */
   uint8_t *bytes = chunky();
-  if (n < 6) {
-    add_error(MD_ERR_BAD_CMD);
-    return;
-  }
   const uint32_t offset = md_get32(w), len = md_get32(w + 4);
   if (len > MD_CMD_MAX_BYTES || n < 6 + (len + 1u) / 2u) {
     add_error(MD_ERR_BAD_CMD);
@@ -206,22 +201,14 @@ static void cmd_pack_data(const uint16_t *w, uint32_t n) {
   publish_pack(MD_PACK_WRITING);
 }
 
-static void cmd_pack_end(const uint16_t *w, uint32_t n) {
-  if (n < 6) {
-    add_error(MD_ERR_BAD_CMD);
-    return;
-  }
+static void cmd_pack_end(const uint16_t *w) {
   const uint16_t err = md_pack_end(md_get32(w), md_get32(w + 2));
   if (err) {
     add_error(err);
     write_result(err & MD_ERR_PACK_CRC ? MD_NAME ": the pack arrived damaged"
                                        : MD_NAME ": the pack makes no sense");
     publish_pack(MD_PACK_ERROR);
-  } else if (!MDQ_SetPack(md_pack_base())) {
-    add_error(MD_ERR_PACK_BAD);
-    write_result(MD_NAME ": the pack makes no sense");
-    publish_pack(MD_PACK_ERROR);
-  } else {
+  } else if (use_pack()) {
     publish_pack(MD_PACK_READY);
     DPRINTF("PACK %08lx: written, %lu bytes\n", (unsigned long)md_pack_id(),
             (unsigned long)md_pack_done());
@@ -235,9 +222,9 @@ static void render(uint16_t seq) {
   mdq_stats_t st;
   memset(&st, 0, sizeof(st));
   const uint32_t t0 = time_us_32();
+  /* the renderer takes only a size that fits the window */
   if (MDQ_RenderFrame(s_frame, s_frame_words, chunky(), frame_buffer(), &vw,
-                      &vh, &st) &&
-      vw && vh && vw <= MD_VIEW_MAX_W && vh <= MD_VIEW_MAX_H) {
+                      &vh, &st)) {
     s_vw = vw;
     s_vh = vh;
   } else {
@@ -260,12 +247,9 @@ static void render(uint16_t seq) {
   status_set(MD_ST_BUILDS, st.builds);
   status_set(MD_ST_ALIAS, st.alias);
   status_set(MD_ST_PARTS, st.parts);
-  status_set(MD_ST_WORLD_US,
-             (uint16_t)(st.world_us > 65535u ? 65535u : st.world_us));
-  status_set(MD_ST_MODELS_US,
-             (uint16_t)(st.models_us > 65535u ? 65535u : st.models_us));
+  status_set(MD_ST_WORLD_US, sat16(st.world_us));
+  status_set(MD_ST_MODELS_US, sat16(st.models_us));
   status_set(MD_ST_OVERFLOWS, st.overflows);
-  status_set(MD_ST_FRAME_KB, (uint16_t)((s_frame_words * 2u + 1023u) / 1024u));
   publish_frame(seq, vw, vh, t1 - t0, t2 - t1);
 #if defined(_DEBUG) && (_DEBUG != 0)
   if ((s_frames & 63u) == 0) {
@@ -279,10 +263,6 @@ static void render(uint16_t seq) {
 }
 
 static void cmd_frame(const uint16_t *w, uint32_t n) {
-  if (n < 6) {
-    add_error(MD_ERR_BAD_CMD);
-    return;
-  }
   const uint16_t seq = (uint16_t)md_get32(w);
   const uint32_t d4 = md_get32(w + 2);
   const unsigned part = (d4 >> 8) & 0xFFu, parts = d4 & 0xFFu;
@@ -320,76 +300,35 @@ static void cmd_frame(const uint16_t *w, uint32_t n) {
   }
 }
 
-/* A test picture, published as a frame is, to check the copy without a
- * level: a border, a ramp or checks, and a bar a step to the right each
- * frame. */
-static void cmd_test(const uint16_t *w, uint32_t n) {
-  if (n < 6) return;
-  const uint16_t seq = (uint16_t)md_get32(w);
-  const uint32_t wh = md_get32(w + 2);
-  const uint32_t pattern = md_get32(w + 4);
-  unsigned width = wh >> 16, height = wh & 0xFFFFu;
-  if (width > MD_VIEW_MAX_W) width = MD_VIEW_MAX_W;
-  if (height > MD_VIEW_MAX_H) height = MD_VIEW_MAX_H;
-  width &= ~7u;
-  if (!width || !height) return;
-  const uint32_t t0 = time_us_32();
-  uint8_t *c = chunky();
-  for (unsigned y = 0; y < height; y++) {
-    uint8_t *row = c + y * MD_VIEW_MAX_W;
-    for (unsigned x = 0; x < width; x++) {
-      uint8_t v;
-      if (x < 1 || y < 1 || x >= width - 1 || y >= height - 1) {
-        v = 251; /* the border */
-      } else if (((x + seq) % width) < 4u) {
-        v = 79; /* the bar */
-      } else if (pattern & 1u) {
-        v = (uint8_t)(x & 15u); /* the greys */
-      } else {
-        v = (uint8_t)((((x >> 3) + (y >> 3)) & 1u) ? 15 : 0);
-      }
-      row[x] = v;
-    }
-  }
-  const uint32_t t1 = time_us_32();
-  md_video_c2p(c, MD_VIEW_MAX_W, frame_buffer(), width, height);
-  const uint32_t t2 = time_us_32();
-  publish_frame(seq, width, height, t1 - t0, t2 - t1);
-}
-
 static void dispatch(const md_cmd_t *c) {
   const uint16_t *w = md_cmd_words(c);
   const uint32_t n = md_cmd_word_count(c);
 
+  /* every command starts with d3 to d5, a long each */
+  if (n < 6) {
+    add_error(MD_ERR_BAD_CMD);
+    return;
+  }
   switch (c->command_id) {
     case MD_CMD_HELLO:
-      cmd_hello(w, n);
-      break;
-    case MD_CMD_IDLE:
+      cmd_hello(w);
       break;
     case MD_CMD_PACK_BEGIN:
-      cmd_pack_begin(w, n);
+      cmd_pack_begin(w);
       break;
     case MD_CMD_PACK_DATA:
       cmd_pack_data(w, n);
       break;
     case MD_CMD_PACK_END:
-      cmd_pack_end(w, n);
+      cmd_pack_end(w);
       break;
     case MD_CMD_FRAME:
       cmd_frame(w, n);
-      break;
-    case MD_CMD_TEST:
-      cmd_test(w, n);
       break;
     default:
       add_error(MD_ERR_BAD_CMD);
       break;
   }
-  /* Only once it has run: the TT waits for HELLO here, then reads what it
-   * set. */
-  __dmb();
-  status_set(MD_ST_LAST_CMD, c->command_id);
 }
 
 /* ------------------------------------------------------------------ */
@@ -418,13 +357,10 @@ void md_main_ready(void) {
 }
 
 bool md_main_poll(void) {
-  static uint16_t heartbeat;
-  status_set(MD_ST_HEARTBEAT, ++heartbeat);
   publish_counters(); /* checksum errors happen without a command */
   md_cmd_t *c = md_proto_peek();
   if (!c) return false;
   dispatch(c);
   md_proto_pop();
-  publish_counters();
   return true;
 }

@@ -551,7 +551,7 @@ void CL_RelinkEntities (void)
 			dl->minlight = 32;
 			dl->die = cl.time + 0.1;
 #ifdef TTQUAKE
-			dl->flash = 1;
+			dl->flash = !r_muzzlelight.value;	// it lights models only
 #endif
 		}
 		if (ent->effects & EF_BRIGHTLIGHT)

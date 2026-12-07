@@ -11,7 +11,7 @@
  * captured by the commemul ring, whose PIO program raises an interrupt per
  * ROM3 read, so frame copies cost the RP nothing. stdoom's two-buffer
  * hand-off also let a second command overwrite one the main loop had not
- * taken yet; MD/ROTT's deltas must not be lost, so this is a queue.
+ * taken yet; a frame's parts must not be lost, so this is a queue.
  */
 
 #include "md_proto.h"

@@ -529,15 +529,6 @@ void D_DrawSpans8 (espan_t *pspan)
 	tt_drawspans (pspan, &g);
 }
 
-/* to the nearest integer, as the 68882 rounds: no fintrz first */
-static inline int D_FRound (double x)
-{
-	int		i;
-
-	__asm__ ("fmove.l %1,%0" : "=d" (i) : "f" (x));
-	return i;
-}
-
 /*
 ==============
 D_DrawSurfSpans
@@ -595,16 +586,16 @@ void D_DrawSurfSpans (msurface_t *pface, int miplevel, espan_t *pspan)
 		return;
 	k = (double)(1 << 30) / b;
 
-	g.z0 = D_FRound (z0 * k);
-	g.zu = D_FRound (zu * k);
-	g.zv = D_FRound (zv * k);
+	g.z0 = TT_FRound (z0 * k);
+	g.zu = TT_FRound (zu * k);
+	g.zv = TT_FRound (zv * k);
 	k *= m;
-	g.s0 = D_FRound (s0 * k);
-	g.su = D_FRound (su * k);
-	g.sv = D_FRound (sv * k);
-	g.t0 = D_FRound (t0 * k);
-	g.tu = D_FRound (tu * k);
-	g.tv = D_FRound (tv * k);
+	g.s0 = TT_FRound (s0 * k);
+	g.su = TT_FRound (su * k);
+	g.sv = TT_FRound (sv * k);
+	g.t0 = TT_FRound (t0 * k);
+	g.tu = TT_FRound (tu * k);
+	g.tv = TT_FRound (tv * k);
 	tt_drawspans (pspan, &g);
 }
 

@@ -81,9 +81,14 @@ typedef struct
 	qboolean	dark;			// subtracts light instead of adding
 #endif
 #ifdef TTQUAKE
-	int		flash;				// a weapon's: lights models, not walls
+	int		flash;				// a weapon's, with r_muzzlelight 0: lights
+								// models, not walls
 #endif
 } dlight_t;
+
+#ifdef TTQUAKE
+extern cvar_t	r_muzzlelight;	// r_main.c
+#endif
 
 
 #define	MAX_BEAMS	24

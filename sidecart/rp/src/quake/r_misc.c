@@ -140,8 +140,6 @@ int BoxOnPlaneSide(const vec3_t emins, const vec3_t emaxs, const mplane_t *p) {
  * newlib's reentrancy, and nothing here needs to match the TT's. */
 static uint32_t s_rand = 0x12345678u;
 
-void R_SeedRand(uint32_t seed) { s_rand = seed ? seed : 0x12345678u; }
-
 uint32_t R_Rand(void) {
   s_rand ^= s_rand << 13;
   s_rand ^= s_rand >> 17;

@@ -43,11 +43,16 @@ qboolean SC_WaitFrame (int w, int h);	/* the frame sent last, w x h: ready */
 void SC_CopyRows (unsigned char *dst, int row, int rows, int lines);
 const volatile unsigned short *SC_ViewRow (int row);	/* its pixels, 2 a word */
 
-/* r_part.c: the particle effects, for the cartridge to make */
-void SC_PartEvent (int type, const float *a, const float *b, int i0, int i1);
+/* r_part.c: a particle effect, for the cartridge to make: true if it
+ * will, and the TT needn't */
+qboolean SC_PartEvent (int type, const float *a, const float *b, int i0,
+		int i1);
 
 /* sc_pack_tt.c */
 qboolean SC_BuildPack (char *why, int whysize);
+int SC_ModelIndex (struct model_s *m);	/* its place in the pack, or 0 */
+int SC_FlatSkin (aliashdr_t *h, int n);	/* the pack's place of skin n */
+int SC_FlatFrame (msprite_t *s, int n);	/* and of a sprite's frame n */
 
 /* sc_tt.c, for sc_pack_tt.c */
 int SC_PackSend (const void *buf, int bytes, unsigned long offset,
@@ -55,13 +60,10 @@ int SC_PackSend (const void *buf, int bytes, unsigned long offset,
 unsigned long SC_PackMax (void);
 int SC_PackBegin (unsigned long id, unsigned long size);
 int SC_PackEnd (unsigned long id, unsigned long sum);
-int SC_ModelIndex (struct model_s *m);
-void SC_SetModels (struct model_s **models, int n);
 
 /* sc_cart_tt.S */
 extern long	sc_timeout;
 extern unsigned long	sc_token_salt;
-int sc_command (long cmd, long d3, long d4);
 int sc_write (long cmd, const void *buf, long bytes, long d3, long d4, long d5);
 void sc_copy_rows (const volatile void *src, void *dst, long rows, long bytes,
 		long lines);

@@ -90,7 +90,7 @@ static particle_t *R_NewParticle(void) {
 static void R_EntityParticles(const vec3_t origin) {
   const float dist = 64, beamlength = 16;
   const float t = r_refdef.time;
-  float angle, sr, sp, sy, cr, cp, cy;
+  float angle, sp, sy, cp, cy;
   vec3_t forward;
   particle_t *p;
 
@@ -101,24 +101,19 @@ static void R_EntityParticles(const vec3_t origin) {
   }
 
   for (int i = 0; i < NUMVERTEXNORMALS; i++) {
+    /* id's roll, avelocities[i][2], moves nothing */
+    if (R_PartSkip()) continue;
+    if (!(p = R_NewParticle())) return;
+
     angle = t * avelocities[i][0];
     sy = sinf(angle);
     cy = cosf(angle);
     angle = t * avelocities[i][1];
     sp = sinf(angle);
     cp = cosf(angle);
-    angle = t * avelocities[i][2];
-    sr = sinf(angle);
-    cr = cosf(angle);
-    (void)sr;
-    (void)cr;
-
     forward[0] = cp * cy;
     forward[1] = cp * sy;
     forward[2] = -sp;
-
-    if (R_PartSkip()) continue;
-    if (!(p = R_NewParticle())) return;
 
     p->die = t + 0.01f;
     p->color = 0x6f;
@@ -398,47 +393,48 @@ void R_ParticleEvents(const uint16_t *w, unsigned n) {
     const uint16_t *e = w + 2;
 
     if (len > n - 2) return;
-    if (len >= 6) R_GetV(e, a);
+    if (len < MD_PE_WORDS) goto next; /* every event has its org */
+    R_GetV(e + MD_PEA_ORG, a);
     switch (type) {
       case MD_PE_EXPLOSION:
-        if (len >= 6) R_ParticleExplosion(a);
+        R_ParticleExplosion(a);
         break;
       case MD_PE_BLOB:
-        if (len >= 6) R_BlobExplosion(a);
+        R_BlobExplosion(a);
         break;
       case MD_PE_EFFECT:
-        if (len >= 14) {
-          R_GetV(e + 6, b);
-          R_RunParticleEffect(a, b, e[12], e[13]);
+        if (len >= MD_PE_EFFECT_WORDS) {
+          R_GetV(e + MD_PEA_VEC, b);
+          R_RunParticleEffect(a, b, e[MD_PEA_EFFECT_COLOR],
+                              e[MD_PEA_EFFECT_COUNT]);
         }
         break;
       case MD_PE_LAVA:
-        if (len >= 6) R_LavaSplash(a);
+        R_LavaSplash(a);
         break;
       case MD_PE_TELEPORT:
-        if (len >= 6) R_TeleportSplash(a);
+        R_TeleportSplash(a);
         break;
       case MD_PE_TRAIL:
-        if (len >= 13) {
-          R_GetV(e + 6, b);
-          R_RocketTrail(a, b, e[12]);
+        if (len >= MD_PE_TRAIL_WORDS) {
+          R_GetV(e + MD_PEA_VEC, b);
+          R_RocketTrail(a, b, e[MD_PEA_TRAIL_TYPE]);
         }
         break;
       case MD_PE_ENTITY:
-        if (len >= 6) R_EntityParticles(a);
+        R_EntityParticles(a);
         break;
       case MD_PE_EXPLOSION2:
-        if (len >= 8) R_ParticleExplosion2(a, e[6], e[7]);
-        break;
-      case MD_PE_CLEAR:
-        R_ClearParticles();
+        if (len >= MD_PE_X2_WORDS)
+          R_ParticleExplosion2(a, e[MD_PEA_X2_START], e[MD_PEA_X2_LENGTH]);
         break;
       case MD_PE_DARKFIELD:
-        if (len >= 6) R_DarkFieldParticles(a);
+        R_DarkFieldParticles(a);
         break;
       default:
         break;
     }
+  next:
     w += 2 + len;
     n -= 2 + len;
   }

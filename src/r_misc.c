@@ -274,14 +274,6 @@ void WarpPalette (void)
 R_TransformFrustum
 ===================
 */
-#ifdef TTQUAKE
-/* to the nearest integer, without the library's floor */
-static int R_Round (float f)
-{
-	return (int)(f >= 0 ? f + 0.5f : f - 0.5f);
-}
-#endif
-
 void R_TransformFrustum (void)
 {
 	int		i;
@@ -351,12 +343,12 @@ void R_IntClipPlanes (void)
 	{
 		for (j=0 ; j<3 ; j++)
 		{
-			n = R_Round (view_clipplanes[i].normal[j] * (1 << ICLIP_SHIFT));
+			n = TT_Round (view_clipplanes[i].normal[j] * (1 << ICLIP_SHIFT));
 			r_iclipplanes[i].normal[j] = n;
 			r_iclipplanes[i].absnormal[j] = abs (n);
 		}
 		r_iclipplanes[i].dist2 =
-				R_Round (view_clipplanes[i].dist * (1 << ICLIP_SHIFT)) * 2;
+				TT_Round (view_clipplanes[i].dist * (1 << ICLIP_SHIFT)) * 2;
 	}
 }
 #endif

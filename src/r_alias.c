@@ -664,18 +664,6 @@ static inline int R_AliasRecipZ (int shift, int z)
 
 static void R_AliasTransformAndProjectFinalVertsFPU (finalvert_t *fv, stvert_t *pstverts);
 
-/* a float's bits as an int */
-#define ABITS(f)	(*(int *)&(f))
-
-/* to the nearest integer, as the 68882 rounds */
-static inline int R_ARound (float x)
-{
-	int		i;
-
-	__asm__ ("fmove.l %1,%0" : "=d" (i) : "f" (x));
-	return i;
-}
-
 /*
 the rows m in words c and longs o, scaled by 2^shift, as large as words
 hold them; the shift, or -1 if they don't fit. The largest sizes, and the
@@ -693,14 +681,14 @@ static int R_AliasFixedRows (float m[3][4], short c[3][3], int o[3])
 	for (i=0 ; i<3 ; i++)
 	{
 		for (j=0 ; j<3 ; j++)
-			if ((b = ABITS (m[i][j]) & 0x7fffffff) > big)
+			if ((b = TT_FBITS (m[i][j]) & 0x7fffffff) > big)
 				big = b;
-		if ((b = ABITS (m[i][3]) & 0x7fffffff) > off)
+		if ((b = TT_FBITS (m[i][3]) & 0x7fffffff) > off)
 			off = b;
 	}
 	// big * 2^shift < 32000 and off * 2^shift < 2^30
-	shift = (ABITS (wordmax) - big - 1) >> 23;
-	if ((b = (ABITS (longmax) - off - 1) >> 23) < shift)
+	shift = (TT_FBITS (wordmax) - big - 1) >> 23;
+	if ((b = (TT_FBITS (longmax) - off - 1) >> 23) < shift)
 		shift = b;
 	if (shift > 16)
 		shift = 16;
@@ -711,8 +699,8 @@ static int R_AliasFixedRows (float m[3][4], short c[3][3], int o[3])
 	for (i=0 ; i<3 ; i++)
 	{
 		for (j=0 ; j<3 ; j++)
-			c[i][j] = R_ARound (m[i][j] * f);
-		o[i] = R_ARound (m[i][3] * f);
+			c[i][j] = TT_FRound (m[i][j] * f);
+		o[i] = TT_FRound (m[i][3] * f);
 	}
 	return shift;
 }

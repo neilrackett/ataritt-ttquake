@@ -57,23 +57,6 @@ D_DrawParticle
 ==============
 */
 #ifdef TTQUAKE
-/* a * b / d from the 64-bit product, kept within 32 bits where it overflows */
-static inline int D_MulDiv (int a, int b, int d)
-{
-	long long	p = (long long)a * b;
-	int			hi = (int)(p >> 32), lo = (int)p;
-
-	__asm__ ("divs.l %3,%1:%0\n\t"
-			 "bvc.s 1f\n\t"
-			 "move.l #0x7fffffff,%0\n\t"
-			 "eor.l %3,%1\n\t"
-			 "bpl.s 1f\n\t"
-			 "not.l %0\n"
-			 "1:"
-			 : "=d" (lo), "=d" (hi) : "0" (lo), "d" (d), "1" (hi) : "cc");
-	return lo;
-}
-
 /*
 TTQUAKE: in integers, from the particle's iorg and R_DrawParticles' view
 (r_pimat, r_piorg): the difference in eighths of a unit, so the view
@@ -95,11 +78,11 @@ void D_DrawParticle (particle_t *pparticle)
 		return;
 
 // project the point
-	u = (r_pixc + D_MulDiv (x * r_pimat[0][0] + y * r_pimat[0][1] +
+	u = (r_pixc + TT_MulDiv (x * r_pimat[0][0] + y * r_pimat[0][1] +
 			z * r_pimat[0][2], r_pixs, t2)) >> 16;
 	if (u > d_vrectright_particle || u < d_vrectx)
 		return;
-	v = (r_piyc - D_MulDiv (x * r_pimat[1][0] + y * r_pimat[1][1] +
+	v = (r_piyc - TT_MulDiv (x * r_pimat[1][0] + y * r_pimat[1][1] +
 			z * r_pimat[1][2], r_piys, t2)) >> 16;
 	if (v > d_vrectbottom_particle || v < d_vrecty)
 		return;
