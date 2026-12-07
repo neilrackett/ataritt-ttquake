@@ -66,7 +66,9 @@ through `stcmd`:
 `-DTT_CEDGE`, `-DTT_CPOLY` and `-DTT_CHULL` each put id's C back in place
 of an assembly routine, to compare them (see [How it works](how-it-works.md)),
 and `-DTT_CFACE` the C for a face's edges: `make clean`
-first, as `make` doesn't see a change of options.
+first, as `make` doesn't see a change of options. `-DTT_NORENDER` is a
+test build that draws no 3D view, to measure what the TT would still do
+if something else drew it.
 
 Playing and testing in Hatari need a TOS 3.06 image in `tmp/tos` (named
 `TOS 3.06 - UK.img`), or its path in `TOS`. Hatari runs as a TT with

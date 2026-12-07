@@ -1107,6 +1107,14 @@ void R_RenderView (void)
 #endif
 
 #ifdef TTQUAKE
+#ifdef TT_NORENDER
+	// a test build: the TT's frame without the renderer, as it would be
+	// with a SidecarT drawing the view. The colour of what the view is in
+	// is all the TT would still need of it.
+	V_SetContentsColor (Mod_PointInLeaf (r_refdef.vieworg,
+			cl.worldmodel)->contents);
+	return;
+#endif
 	VID_Begin3D ();
 	R_RenderView_ ();
 	VID_End3D ();

@@ -87,6 +87,10 @@ profiles the 100 frames of `play`. It writes:
   - `tools/funcstat.py LOG FRAMES FUNC...`: a function's instructions a
     frame, cycles an instruction, and cache misses.
 
+  Both read the run's `profile.txt` as well as its `log`: Hatari is
+  stopped once the profile is saved, and its log can lose the end of the
+  profile, most often with several runs at once.
+
 Hatari runs the same way every time, so a profile changes only when the
 program does. To time two builds against each other, run the same script
 with each, one at a time.
@@ -94,6 +98,19 @@ with each, one at a time.
 To profile a piece of a function on its own, make it a function of its own
 with `__attribute__((noinline))`; otherwise GCC folds it into its caller,
 and its cost disappears into the caller's.
+
+## A SidecarT's share
+
+Two tools measure how TTQUAKE would fare with a SidecarTridge
+Multi-device drawing the 3D view:
+
+- **A build that draws no 3D view.** `make clean` first, then
+  `make OPTFLAGS=-DTT_NORENDER`. Profiled with `play`, it gives what the
+  TT would still do each frame.
+- **`tools/census.sh`.** It loads each map in a run of its own and lists
+  the models it loads (`mcache`). Then `tools/sccensus.py` sums each
+  level's BSP, light, textures and models against the flash a level
+  could have.
 
 ## Crashes
 

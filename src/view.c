@@ -1015,7 +1015,9 @@ void V_RenderView (void)
 			V_CalcRefdef ();
 	}
 
+#if !defined(TTQUAKE) || !defined(TT_NORENDER)	// TTQUAKE: the renderer's
 	R_PushDlights ();
+#endif
 
 	if (lcd_x.value)
 	{
