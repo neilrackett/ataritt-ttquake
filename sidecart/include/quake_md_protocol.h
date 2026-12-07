@@ -291,7 +291,7 @@
  * MD_PACK_HEADER_BYTES. */
 
 #define MD_PACK_MAGIC 0x31504B51UL /* "QKP1" */
-#define MD_PACK_VERSION 1
+#define MD_PACK_VERSION 2
 #define MD_PACK_HEADER_BYTES 256
 
 #define MD_MAX_MODELS 256 /* MAX_MODELS */
@@ -430,7 +430,8 @@ typedef struct {
   uint16_t numverts, numtris;
   uint16_t numskins; /* single skins and groups' skins, in order */
   uint16_t skinwidth, skinheight;
-  uint16_t flags;
+  uint16_t size;      /* the model's size (mdl_t's), rounded: when it is
+                         far enough to be drawn a point at a time */
   uint32_t stverts;   /* uint16_t s, t; s's bit 15: on the seam */
   uint32_t triangles; /* uint16_t v[3]; v[0]'s bit 15: faces front */
   uint32_t skins;     /* numskins of skinwidth x skinheight bytes */

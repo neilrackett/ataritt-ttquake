@@ -60,7 +60,7 @@ static unsigned long	packid, packsize;
 
 // the quality
 static qboolean	light4;			// light in 4 bits a sample
-static qboolean	nomip1;			// the walls' mips 2 and 3 only
+static int		dropn;			// textures without mip 1: drops[0..dropn)
 static int		skinshift;		// skins at a half (1) or a quarter (2)
 
 static model_t	*models[MAXPACKMODELS];
@@ -70,6 +70,11 @@ static pbsp_t	bsps[MAXBSPS];
 static int		numbsps;
 static int		numsurfaces;
 static unsigned long	colormapofs;
+
+// the textures that can do without mip 1, those least seen first
+#define MAXDROPS	512
+static texture_t	*drops[MAXDROPS];
+static int		numdrops;
 
 /*
 ==============================================================================
@@ -216,9 +221,81 @@ static int Pk_TexIndex (model_t *m, texture_t *tx)
 /* which of a texture's mips go in: bit m for mip m */
 static int Pk_Mips (texture_t *tx)
 {
+	int		i;
+
 	if (!Q_strncmp (tx->name, "sky", 3) || tx->name[0] == '*')
 		return 1;
-	return nomip1 ? 12 : 14;
+	for (i = 0; i < dropn; i++)
+		if (drops[i] == tx)
+			return 12;
+	return 14;
+}
+
+/* the textures with a mip 1 to leave out, by the area of the faces they
+   cover for each texel, the least first */
+static void Pk_Drops (void)
+{
+	static float	tiles[MAXDROPS];
+	int		b, i, j;
+	model_t	*m;
+	texture_t	*tx;
+	msurface_t	*s;
+	float	t;
+
+	numdrops = 0;
+	for (b = 0; b < numbsps; b++)
+	{
+		m = bsps[b].mod;
+		for (i = 0; i < m->numtextures; i++)
+		{
+			tx = m->textures[i];
+			if (tx && Pk_Mips (tx) != 1 && numdrops < MAXDROPS)
+			{
+				drops[numdrops] = tx;
+				tiles[numdrops++] = 0;
+			}
+		}
+		for (i = 0, s = m->surfaces; i < m->numsurfaces; i++, s++)
+			for (j = 0; j < numdrops; j++)
+				if (drops[j] == s->texinfo->texture)
+				{
+					tiles[j] += (float)s->extents[0] * s->extents[1];
+					break;
+				}
+	}
+	for (i = 0; i < numdrops; i++)
+		tiles[i] /= (float)drops[i]->width * drops[i]->height;
+	for (i = 1; i < numdrops; i++)
+	{
+		tx = drops[i];
+		t = tiles[i];
+		for (j = i; j > 0 && tiles[j - 1] > t; j--)
+		{
+			drops[j] = drops[j - 1];
+			tiles[j] = tiles[j - 1];
+		}
+		drops[j] = tx;
+		tiles[j] = t;
+	}
+}
+
+static void Pk_Make (void);
+
+/* the pack's size, with mip 1 left out of as few textures as make it fit */
+static void Pk_Fit (unsigned long max)
+{
+	long	over;
+
+	dropn = 0;
+	pass = PASS_SIZE;
+	Pk_Make ();
+	while (pos > max && dropn < numdrops)
+	{
+		for (over = pos - max; over > 0 && dropn < numdrops; dropn++)
+			over -= ((drops[dropn]->width >> 1) * (drops[dropn]->height >> 1)
+					+ 3) & ~3;
+		Pk_Make ();
+	}
 }
 
 static int Pk_FaceLight (msurface_t *s)
@@ -528,10 +605,59 @@ static int Pk_AliasSkins (aliashdr_t *h, mdl_t *pm)
 	return n;
 }
 
+/* the colour a skin has most of: the background where none of its
+ * triangles are, which a texel at the edge of a part that is drawn must
+ * not take when the skin is made smaller */
+static int Pk_SkinBackground (const byte *src, int w, int h)
+{
+	static int	count[256];
+	int		i, y, best = 0;
+
+	// one texel in 64 is enough to find it
+	memset (count, 0, sizeof (count));
+	for (y = 0; y < h; y += 8)
+	{
+		const byte	*p = src + y * w, *e = p + w;
+
+		for ( ; p < e; p += 8)
+			count[*p]++;
+	}
+	for (i = 1; i < 256; i++)
+		if (count[i] > count[best])
+			best = i;
+	return best;
+}
+
+/* the block of n x n texels at x, y, whose first is the background, as
+ * one texel: its first that isn't, or else a texel next to the block
+ * that isn't, so that a part that is drawn grows by a texel over the
+ * background, as the smaller skin's coordinates are rounded down */
+static int Pk_SkinTexel (const byte *skin, int w, int h, int x, int y,
+		int n, int bg)
+{
+	const byte	*src = skin + y * w + x;
+	int		i, j;
+
+	for (j = 0; j < n; j++)
+		for (i = 0; i < n; i++)
+			if (src[j * w + i] != bg)
+				return src[j * w + i];
+	if (x + n < w && src[n] != bg)
+		return src[n];
+	if (y + n < h && src[n * w] != bg)
+		return src[n * w];
+	if (x > 0 && src[-1] != bg)
+		return src[-1];
+	if (y > 0 && src[-w] != bg)
+		return src[-w];
+	return bg;
+}
+
 static void Pk_Skin (byte *src, int w, int h)
 {
 	static byte	row[512];
-	int		sw = w >> skinshift, sh = h >> skinshift, x, y;
+	const byte	*p;
+	int		sw = w >> skinshift, sh = h >> skinshift, x, y, bg;
 
 	if (sw > (int)sizeof (row))
 		sw = sizeof (row);
@@ -540,10 +666,45 @@ static void Pk_Skin (byte *src, int w, int h)
 		Pk_Pad ();
 		return;
 	}
+	bg = Pk_SkinBackground (src, w, h);
 	for (y = 0; y < sh; y++)
 	{
-		for (x = 0; x < sw; x++)
-			row[x] = src[(y << skinshift) * w + (x << skinshift)];
+		p = src + (y << skinshift) * w;
+		if (skinshift == 1)
+		{
+			// half size, as Pk_SkinTexel, in line
+			const byte	*q = p + w;
+			const byte	*above = y ? p - w : NULL;
+			const byte	*below = 2 * y + 2 < h ? q + w : NULL;
+			int			t;
+
+			for (x = 0; x < sw; x++, p += 2, q += 2)
+			{
+				t = p[0];
+				if (t == bg)
+				{
+					if (p[1] != bg)
+						t = p[1];
+					else if (q[0] != bg)
+						t = q[0];
+					else if (q[1] != bg)
+						t = q[1];
+					else if (2 * x + 2 < w && p[2] != bg)
+						t = p[2];
+					else if (below && below[2 * x] != bg)
+						t = below[2 * x];
+					else if (x && p[-1] != bg)
+						t = p[-1];
+					else if (above && above[2 * x] != bg)
+						t = above[2 * x];
+				}
+				row[x] = t;
+			}
+		}
+		else
+			for (x = 0; x < sw; x++, p += 1 << skinshift)
+				row[x] = *p != bg ? *p : Pk_SkinTexel (src, w, h,
+						x << skinshift, y << skinshift, 1 << skinshift, bg);
 		Pk_Out (row, sw);
 	}
 	Pk_Pad ();
@@ -586,7 +747,7 @@ static void Pk_Alias (model_t *mod)
 		Pk_16 (nskins);
 		Pk_16 (sw);
 		Pk_16 (sh);
-		Pk_16 (0);
+		Pk_16 ((int)(pm->size + 0.5));
 		Pk_32 (stofs);
 		Pk_32 (triofs);
 		Pk_32 (skinofs);
@@ -882,10 +1043,7 @@ qboolean SC_BuildPack (char *why, int whysize)
 {
 	unsigned long	max, t0;
 	int		tier, rc;
-	char	*err;
-	static char	*quality[] = {"", ", light in 4 bits",
-			", light in 4 bits, no mip 1", ", light in 4 bits, no mip 1, "
-			"quarter skins"};
+	char	*err, quality[80];
 
 	t0 = TT_HZ200;
 	Pk_Models ();
@@ -897,14 +1055,23 @@ qboolean SC_BuildPack (char *why, int whysize)
 	}
 	SC_SetModels (models, nummodels);
 
+	// what it gives up to fit: the light's precision, then mip 1 of the
+	// textures least seen, then the skins' size
 	max = SC_PackMax ();
 	for (tier = 0; tier < 4; tier++)
 	{
 		light4 = tier >= 1;
-		nomip1 = tier >= 2;
 		skinshift = tier >= 3 ? 2 : 1;
-		pass = PASS_SIZE;
-		Pk_Make ();
+		if (tier == 2)
+			Pk_Drops ();
+		if (tier >= 2)
+			Pk_Fit (max);
+		else
+		{
+			dropn = 0;
+			pass = PASS_SIZE;
+			Pk_Make ();
+		}
 		if (pos <= max)
 			break;
 	}
@@ -942,8 +1109,16 @@ qboolean SC_BuildPack (char *why, int whysize)
 			return false;
 		}
 	}
+	quality[0] = 0;
+	if (light4)
+		strcat (quality, ", light in 4 bits");
+	if (dropn)
+		sprintf (quality + strlen (quality), ", no mip 1 in %d of %d textures",
+				dropn, numdrops);
+	if (skinshift > 1)
+		strcat (quality, ", quarter skins");
 	Con_Printf ("SidecarT: %s, %lu KB%s, %s in %.1f s\n", cl.worldmodel->name,
-			packsize >> 10, quality[tier], rc ? "in its flash already" : "sent",
+			packsize >> 10, quality, rc ? "in its flash already" : "sent",
 			(TT_HZ200 - t0) / 200.0);
 	return true;
 }

@@ -14,6 +14,7 @@ are.
 | getting the data, building, `make` | [docs/building.md](docs/building.md) |
 | what changed from id's Quake, file by file | [docs/how-it-works.md](docs/how-it-works.md) |
 | test scripts, TTQUAKE's commands, profiles | [docs/testing.md](docs/testing.md) |
+| the SidecarT's firmware, which draws the view | [sidecart/README.md](sidecart/README.md) |
 
 ## Rules
 
@@ -23,7 +24,9 @@ are.
   fixture or a demo. `dist/`, `build/` and `tmp/` are ignored for this
   reason.
 - **Folders**: objects in `build/`; only what the TT needs in `dist/`
-  (`TTQUAKE.TOS`, and `PAK0.PAK` in `dist/ID1`); the download, the
+  (`TTQUAKE.TOS`, and `PAK0.PAK` in `dist/ID1`), and the SidecarT's
+  firmware (`<uuid>.uf2` and `.json`, from `make -C sidecart build`); the
+  download, the
   unpacked data (`tmp/ID1`), test runs (`tmp/runs`) and TOS images
   (`tmp/tos`) in `tmp/`. Nothing points at other checkouts on Neil's
   computer.
@@ -308,7 +311,44 @@ With 16 MB the surface cache is 1 MB, not 256 KB (`vid_tt.c`), the hunk
 is 15.4 MB, and `tests/mem.txt` loads every level with 5.1 to 7.7 MB
 free: the cache keeps every level's sounds and models.
 
+## The SidecarT: lessons
+
+- **Build both and test with `MDFW`.** `make -C sidecart build` for the
+  RP2040 (it fails the link when RAM runs short) and
+  `emu/emumd/tools/mdfw build` (in `sidecart`) for EmuMD, then the tests
+  with `MDFW=` (`docs/testing.md`). EmuMD runs the firmware's poll on its
+  emulator thread, every 256 reads of ROM4, so there are no races; its
+  RP2040 takes no time to draw and its flash none to write. It shows that
+  the pictures are right, never how fast they come. Its build is for the
+  host: the `section` attributes don't exist there, so `R_HOLE_A`,
+  `R_HOLE_B` and `R_SCRATCH_X` are empty under `MDFW_VERSION`.
+- **The RP2040's RAM is full.** The linker requires 11 KB of heap at boot
+  (`memmap_rp.ld`: the settings take it, and without it the firmware goes
+  back to Booster each start), and about 200 bytes are spare. Tables the
+  TT never reads go in the window's holes (`CART_HOLE_A`, `CART_HOLE_B`,
+  both nearly full) and in the 2 KB of SCRATCH_X below core 1's stack;
+  the pack's bytes come in through the chunky view. More edges or
+  surfaces must come from somewhere else in that list.
+- **Core 0's stack is 4 KB.** E1M3's BSP is 86 deep, so the world's walk
+  and the brush models' clipping keep stacks of their own
+  (`R_WalkWorld`, `R_ClipBPoly`): don't put recursion back.
+- **The pack is made three times a level**: to measure it, to sum it, and
+  to send it (if the cartridge hasn't it already). Work for it runs in
+  each pass but the first, so keep it cheap, and skip it in `PASS_SIZE`
+  with `Pk_Skip`. Keeping the skins' unused areas out of their texels
+  (below) added 2.3 s to a level's pack in Hatari, nearly all of it
+  the tests in those areas.
+- **Skins at half size**: a texel of an alias model's skin, taken at
+  half size, can be the colour of the unused area around the skin's
+  pieces, where id's own drawing at full size takes the piece's. It
+  showed as blue pixels on the gun. `Pk_Skin` takes, for each texel, the
+  first of its block that isn't the skin's commonest colour, or failing
+  that, a neighbour's.
+- **Versions**: `sidecart/version.txt`; `tools/bump_version.sh` copies it
+  to the firmware's other files and to `mdfw.ini`. A new firmware for
+  Neil's hardware gets a new pre-release number.
+
 ## On the real TT
 
 TTQUAKE has been run in Hatari only. Nothing has been measured on Neil's
-TT yet.
+TT yet. The SidecarT's firmware has been run in EmuMD only.

@@ -70,6 +70,8 @@ static int		sc_inflight_w, sc_inflight_h;
 // sc_stats
 static int		st_frames;
 static unsigned long	st_wait, st_render, st_words, st_t0;
+static unsigned		st_edges, st_surfs, st_spans, st_builds, st_alias,
+					st_parts, st_ovf;
 
 /*
 ==============================================================================
@@ -927,14 +929,34 @@ qboolean SC_WaitFrame (int w, int h)
 			st_t0 = t;
 		st_wait += t - t0;
 		st_render += STATUS[MD_ST_RENDER_US];
+		// the most of each count in a frame, and every overflow
+		if (STATUS[MD_ST_EDGES] > st_edges)
+			st_edges = STATUS[MD_ST_EDGES];
+		if (STATUS[MD_ST_SURFS] > st_surfs)
+			st_surfs = STATUS[MD_ST_SURFS];
+		if (STATUS[MD_ST_SPANS] > st_spans)
+			st_spans = STATUS[MD_ST_SPANS];
+		if (STATUS[MD_ST_BUILDS] > st_builds)
+			st_builds = STATUS[MD_ST_BUILDS];
+		if (STATUS[MD_ST_ALIAS] > st_alias)
+			st_alias = STATUS[MD_ST_ALIAS];
+		if (STATUS[MD_ST_PARTS] > st_parts)
+			st_parts = STATUS[MD_ST_PARTS];
+		st_ovf |= STATUS[MD_ST_OVERFLOWS];
 		if (++st_frames == 100)
 		{
 			Con_Printf ("SidecarT: 100 frames in %lu ms; %lu ms waiting, "
 					"%lu us drawing and %lu words sent a frame\n",
 					(t - st_t0) * 5, st_wait * 5, st_render / 100,
 					st_words / 100);
+			Con_Printf ("SidecarT: at most %u edges, %u surfaces, %u spans, "
+					"%u built, %u models, %u particles; overflows %x\n",
+					st_edges, st_surfs, st_spans, st_builds, st_alias,
+					st_parts, st_ovf);
 			st_frames = 0;
 			st_wait = st_render = st_words = 0;
+			st_edges = st_surfs = st_spans = st_builds = st_alias = 0;
+			st_parts = st_ovf = 0;
 		}
 	}
 	SC_BusEnd ();

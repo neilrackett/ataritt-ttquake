@@ -70,6 +70,11 @@ first, as `make` doesn't see a change of options. `-DTT_NORENDER` is a
 test build that draws no 3D view, to measure what the TT would still do
 if something else drew it.
 
+The SidecarT's firmware is built apart, with the Arm GNU toolchain:
+`make -C sidecart build` (see its [README](../sidecart/README.md#building)).
+It also copies the firmware's `.uf2` and `.json` into `dist`, for the
+Multi-device's microSD card.
+
 Playing and testing in Hatari need a TOS 3.06 image in `tmp/tos` (named
 `TOS 3.06 - UK.img`), or its path in `TOS`. Hatari runs as a TT with
 2 MB of ST-RAM and 16 MB of TT-RAM, its 68030 at 16 MHz with its caches,

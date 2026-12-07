@@ -25,6 +25,9 @@ second, that the game quit, or an error (or `UNTIL`, a pattern for
 - `CLOCK`, `TTRAM` and `STRAM` set the CPU's MHz and the RAM, as for
   `make play`; `TOS` names the TOS image, and `DATA` the folder that holds
   `ID1`.
+- `MDFW` names a SidecarT's firmware built for EmuMD
+  (`sidecart/build/ttquake-accelerator.mdfw`): the run is in EmuMD's
+  Hatari, with the firmware drawing the view (below).
 
 ## Scripts
 
@@ -99,10 +102,30 @@ To profile a piece of a function on its own, make it a function of its own
 with `__attribute__((noinline))`; otherwise GCC folds it into its caller,
 and its cost disappears into the caller's.
 
-## A SidecarT's share
+## A SidecarT
 
-Two tools measure how TTQUAKE would fare with a SidecarTridge
-Multi-device drawing the 3D view:
+`make -C sidecart emu` builds the firmware for EmuMD, and `MDFW` runs a
+test with it:
+
+```
+MDFW=$PWD/sidecart/build/ttquake-accelerator.mdfw tools/test_hatari.sh scshots tests/shots.txt
+```
+
+- Compare its `shots` with a run without it. The view is a frame behind
+  the game, so a message or the gun can be a frame apart, and the walls
+  have no mip 0, so close up they are blurrier; nothing else should
+  differ.
+- `+sc_stats 1` on the command line prints, every 100 frames, the most
+  edges, surfaces and particles the firmware drew in a frame, and which it
+  ran out of (see [its README](../sidecart/README.md#limits)).
+- The console says how large each level's pack is and what it gave up to
+  fit.
+
+EmuMD's RP2040 takes no time to draw, and its flash none to write, so the
+frames a second of these runs say nothing about a real SidecarT.
+
+Two tools measured how TTQUAKE would fare with a SidecarT drawing the 3D
+view, before there was one:
 
 - **A build that draws no 3D view.** `make clean` first, then
   `make OPTFLAGS=-DTT_NORENDER`. Profiled with `play`, it gives what the

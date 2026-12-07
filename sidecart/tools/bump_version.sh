@@ -82,6 +82,11 @@ fi
 if [ -d "$REPO_ROOT/target/atarist" ]; then
     printf "%s\n" "$FINAL_VERSION" > "$REPO_ROOT/target/atarist/version.txt"
 fi
+# The build for EmuMD (mdfw build) takes its version from mdfw.ini.
+if [ -f "$REPO_ROOT/mdfw.ini" ]; then
+    sed "s/^version = .*/version = $FINAL_VERSION/" "$REPO_ROOT/mdfw.ini" \
+        > "$REPO_ROOT/mdfw.ini.tmp" && mv "$REPO_ROOT/mdfw.ini.tmp" "$REPO_ROOT/mdfw.ini"
+fi
 
 if [ -n "$HEADER_PATH" ]; then
     mkdir -p "$(dirname "$HEADER_PATH")"

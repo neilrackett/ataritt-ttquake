@@ -23,6 +23,8 @@ with their monsters, weapons and sound.
 - [How it works](docs/how-it-works.md): what changed from id's Quake, and
   why
 - [Testing](docs/testing.md): scripted test runs and profiles in Hatari
+- [TTQUAKE Accelerator](sidecart/README.md): firmware for a SidecarTridge
+  Multi-device that draws the 3D view, while the TT runs the rest
 
 ## Run
 
@@ -67,6 +69,10 @@ See [Playing](docs/playing.md) for the rest.
 Every level of the shareware episode loads with 8MB of TT-RAM, and with
 room to spare with 16MB, in Hatari; it has not been tried on a TT. 4MB is
 not enough: a level needs more than that.
+
+A [SidecarTridge Multi-device](https://sidecartridge.com) with the
+[TTQUAKE Accelerator](sidecart/README.md) can draw the 3D view in the
+TT's place. It is optional, and so far has been run in an emulator only.
 
 ## Build
 

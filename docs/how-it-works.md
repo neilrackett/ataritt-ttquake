@@ -39,6 +39,10 @@ rewritten does one or more of these:
 | `src/snd_mix_tt.S` | the sound mixer's inner loops |
 | `src/world_tt.S` | a clip hull's contents at a point, for the game's physics |
 | `src/tt.h` | what the TT's drivers share |
+| `src/sc_tt.c` | a SidecarT drawing the 3D view: finding it, each frame's records, the copy |
+| `src/sc_pack_tt.c` | a level's pack for the SidecarT |
+| `src/sc_cart_tt.S` | the SidecarT's commands, and copying its view to the screen |
+| `sidecart/` | the SidecarT's firmware (its [README](../sidecart/README.md)) |
 
 ## The screen
 
@@ -236,6 +240,27 @@ and models with more than 5 MB to spare. The
 surface cache is 256 KB; with 16 MB it is 1 MB, and surfaces are made
 again less often. id's code made room for twice the planes a level has,
 and used half; TTQUAKE makes room for those it has (`model.c`).
+
+## A SidecarT
+
+With a SidecarTridge Multi-device running the TTQUAKE Accelerator, the
+cartridge's RP2040 draws the 3D view, and the TT does the rest. The
+firmware and how it works are in [sidecart/README.md](../sidecart/README.md).
+On the TT:
+
+- `SC_Init` (from `R_Init`) looks for the cartridge, and says HELLO.
+- `SC_NewMap` (from `R_NewMap`) makes the level's pack and sends it, if
+  the cartridge doesn't have it already (`sc_pack_tt.c`).
+- `SC_RenderView` takes the place of `R_RenderView`: it makes the frame's
+  records, and the TT draws nothing.
+- `VID_Update` copies the frame the cartridge drew while the TT ran the
+  game, and sends this one's. Rows under the 2D are put together from the
+  cartridge's chunky copy of the view.
+- The particle effects (`r_part.c`) go to the cartridge as events, and
+  its RP2040 makes and moves the particles.
+
+If it stops answering, the TT draws the view from then on. If a level
+won't fit in its flash, the TT draws that level.
 
 ## The keyboard, mouse and joystick
 

@@ -183,7 +183,9 @@ static void cmd_pack_begin(const uint16_t *w, uint32_t n) {
 }
 
 static void cmd_pack_data(const uint16_t *w, uint32_t n) {
-  static uint8_t bytes[MD_CMD_MAX_BYTES];
+  /* the view's chunky buffer, free while a pack is written: no frame is
+   * drawn until it is done */
+  uint8_t *bytes = chunky();
   if (n < 6) {
     add_error(MD_ERR_BAD_CMD);
     return;
@@ -228,14 +230,23 @@ static void cmd_pack_end(const uint16_t *w, uint32_t n) {
 }
 
 static void render(uint16_t seq) {
+  static unsigned s_vw = MD_VIEW_MAX_W, s_vh = MD_VIEW_MAX_H;
   unsigned vw = 0, vh = 0;
   mdq_stats_t st;
   memset(&st, 0, sizeof(st));
   const uint32_t t0 = time_us_32();
-  if (!MDQ_RenderFrame(s_frame, s_frame_words, chunky(), frame_buffer(), &vw,
-                       &vh, &st)) {
+  if (MDQ_RenderFrame(s_frame, s_frame_words, chunky(), frame_buffer(), &vw,
+                      &vh, &st) &&
+      vw && vh && vw <= MD_VIEW_MAX_W && vh <= MD_VIEW_MAX_H) {
+    s_vw = vw;
+    s_vh = vh;
+  } else {
+    /* still a frame, black, at the last size: the TT waits for one */
     add_error(MD_ERR_BAD_CMD);
-    return;
+    vw = s_vw;
+    vh = s_vh;
+    for (unsigned y = 0; y < vh; y++)
+      memset(chunky() + y * MD_VIEW_MAX_W, 0, vw);
   }
 #ifdef MDFW_VERSION
   mdfw_app_view(chunky(), MD_VIEW_MAX_W, (int)vw, (int)vh);

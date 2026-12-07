@@ -111,6 +111,14 @@ sound at 6258 Hz, which takes less of the 68030's time. A program can't be
 given a command line when it's a `.TOS`: rename it `TTQUAKE.TTP`, or put
 the words in a file called `ARGS.TXT` beside it.
 
+## With a SidecarT
+
+A SidecarTridge Multi-device running the TTQUAKE Accelerator draws the 3D
+view, and the TT runs the rest. TTQUAKE uses one when it finds it, and
+draws the view itself when it doesn't. Its console says which. See
+[sidecart/README.md](../sidecart/README.md) to install it, and for its
+settings. It has not yet been run on a real SidecarT.
+
 ## On the TT
 
 - A TT030 with its 68882, TOS 3.06, 2 MB of ST-RAM and 8 MB or more of
