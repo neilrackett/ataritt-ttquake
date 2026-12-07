@@ -34,6 +34,7 @@ void VID_Begin3D (void);		/* R_RenderView draws into the 3D view */
 void VID_End3D (void);
 void VID_MarkRows (int y, int h);	/* 2D drew rows y to y+h-1 of the canvas */
 void VID_TileClearView (int x, int y, int w, int h);	/* no tile over the 3D */
+void VID_ViewSidecart (void);	/* the SidecarT draws the view this frame */
 
 /* in_tt.c */
 void IN_TT_Restore (void);

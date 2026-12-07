@@ -1,0 +1,270 @@
+# Modified: 2026 Neil Rackett, for the ROTT and TTQUAKE Accelerators
+# Set minimum required version of CMake
+cmake_minimum_required(VERSION 3.26)
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# if PICOTOOL_OVERRIDE_DIR system environment variable is set,
+# then use that as the folder for the picotool executable
+if (DEFINED ENV{PICOTOOL_OVERRIDE_DIR})
+    message("PICOTOOL_OVERRIDE_DIR env var is set to '$ENV{PICOTOOL_OVERRIDE_DIR}'")
+    add_executable(picotool IMPORTED GLOBAL)
+    set_property(TARGET picotool PROPERTY IMPORTED_LOCATION $ENV{PICOTOOL_OVERRIDE_DIR}/picotool)
+    # check the picotool version:
+    execute_process(COMMAND $ENV{PICOTOOL_OVERRIDE_DIR}/picotool version
+                    OUTPUT_VARIABLE PICOTOOL_VERSION
+                    OUTPUT_STRIP_TRAILING_WHITESPACE)
+    string(REGEX MATCH "^picotool v${picotool_VERSION_REQUIRED}" PICOTOOL_VERSION_MATCH ${PICOTOOL_VERSION})
+    if (NOT PICOTOOL_VERSION_MATCH)
+        message("picotool version response was: ${PICOTOOL_VERSION}")
+        message(FATAL_ERROR "PICOTOOL_OVERRIDE_DIR is set to '$ENV{PICOTOOL_OVERRIDE_DIR}', but the version of picotool found is not ${picotool_VERSION_REQUIRED}")
+    else()
+        message("picotool version response was: ${PICOTOOL_VERSION}")
+    endif()
+endif ()
+
+# If not specified, use pico_w as default board type
+set(BOARD_TYPE $ENV{BOARD_TYPE})
+if(NOT BOARD_TYPE)
+    set(BOARD_TYPE "pico_w")
+endif()
+set(PICO_BOARD ${BOARD_TYPE})
+
+# Determine board type macros
+if("${BOARD_TYPE}" STREQUAL "pico_w")
+    add_compile_definitions(BOARD_TYPE_PICO_W=1 BOARD_TYPE_PICO=0 BOARD_TYPE_CUSTOM16MB=0)
+elseif("${BOARD_TYPE}" STREQUAL "pico")
+    add_compile_definitions(BOARD_TYPE_PICO_W=0 BOARD_TYPE_PICO=1 BOARD_TYPE_CUSTOM16MB=0)
+elseif("${BOARD_TYPE}" STREQUAL "sidecartos_16mb")
+    add_compile_definitions(BOARD_TYPE_PICO_W=0 BOARD_TYPE_PICO=1 BOARD_TYPE_CUSTOM16MB=0)
+else()
+    message(FATAL_ERROR "Unknown BOARD_TYPE: ${BOARD_TYPE}")
+endif()
+
+# Resolve bundled Pico dependencies relative to sidecart/, which holds the
+# SDK submodules, so configure works regardless of the build directory.
+get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." REALPATH)
+get_filename_component(TTQUAKE_ROOT "${REPO_ROOT}/.." REALPATH)
+set(DEFAULT_PICO_SDK_PATH "${REPO_ROOT}/pico-sdk")
+set(DEFAULT_PICO_EXTRAS_PATH "${REPO_ROOT}/pico-extras")
+
+if(NOT DEFINED ENV{PICO_SDK_PATH} OR "$ENV{PICO_SDK_PATH}" STREQUAL "")
+    set(ENV{PICO_SDK_PATH} "${DEFAULT_PICO_SDK_PATH}")
+endif()
+set(PICO_SDK_PATH "$ENV{PICO_SDK_PATH}" CACHE PATH "Path to the Raspberry Pi Pico SDK" FORCE)
+get_filename_component(PICO_SDK_PATH "${PICO_SDK_PATH}" REALPATH BASE_DIR "${CMAKE_CURRENT_LIST_DIR}")
+set(PICO_SDK_PATH "${PICO_SDK_PATH}" CACHE PATH "Path to the Raspberry Pi Pico SDK" FORCE)
+set(ENV{PICO_SDK_PATH} "${PICO_SDK_PATH}")
+message("PICO_SDK_PATH: ${PICO_SDK_PATH}")
+
+if(NOT DEFINED ENV{PICO_EXTRAS_PATH} OR "$ENV{PICO_EXTRAS_PATH}" STREQUAL "")
+    set(ENV{PICO_EXTRAS_PATH} "${DEFAULT_PICO_EXTRAS_PATH}")
+endif()
+set(PICO_EXTRAS_PATH "$ENV{PICO_EXTRAS_PATH}" CACHE PATH "Path to the PICO EXTRAS" FORCE)
+get_filename_component(PICO_EXTRAS_PATH "${PICO_EXTRAS_PATH}" REALPATH BASE_DIR "${CMAKE_CURRENT_LIST_DIR}")
+set(PICO_EXTRAS_PATH "${PICO_EXTRAS_PATH}" CACHE PATH "Path to the PICO EXTRAS" FORCE)
+set(ENV{PICO_EXTRAS_PATH} "${PICO_EXTRAS_PATH}")
+message("PICO_EXTRAS_PATH: ${PICO_EXTRAS_PATH}")
+
+add_definitions(-DPICO_MALLOC_PANIC=0)
+add_definitions(-DPICO_USE_OPTIMISTIC_SBRK=1)
+
+# Include build functions from Pico SDK
+include(${PICO_SDK_PATH}/pico_sdk_init.cmake)
+include(${PICO_EXTRAS_PATH}/external/pico_extras_import.cmake)
+
+project(rp C CXX ASM)
+set(CMAKE_C_STANDARD 11)
+pico_sdk_init()
+
+add_subdirectory(settings)
+
+# MD/QUAKE's renderer: id's software renderer, ported to the level pack
+# (quake/, see md_quake.h). The hot path: -O2 rather than MinSizeRel.
+file(GLOB QUAKE_RENDERER_SOURCES ${CMAKE_CURRENT_LIST_DIR}/quake/*.c)
+set_source_files_properties(${QUAKE_RENDERER_SOURCES} md_video.c PROPERTIES
+        COMPILE_OPTIONS "-O2")
+
+add_executable(${PROJECT_NAME}
+        main.c
+)
+
+pico_generate_pio_header(${PROJECT_NAME} ${CMAKE_CURRENT_LIST_DIR}/romemul.pio)
+pico_generate_pio_header(${PROJECT_NAME} ${CMAKE_CURRENT_LIST_DIR}/commemul.pio)
+
+target_sources(${PROJECT_NAME} PRIVATE
+        aconfig.c
+        commemul.c
+        emul.c
+        gconfig.c
+        md_core1.c
+        md_main.c
+        md_pack.c
+        md_proto.c
+        md_video.c
+        reset.c
+        romemul.c
+        select.c
+        tprotocol.c
+        ${QUAKE_RENDERER_SOURCES}
+        settings/settings.c)
+
+# Create map/bin/hex/uf2 files
+pico_add_extra_outputs(${PROJECT_NAME})
+
+# 400 MHz sysclk (constants.h) needs the QSPI flash divider raised from
+# the board default /2 to /4 so flash SCK stays at 100 MHz (md-doom).
+add_definitions(-DPICO_FLASH_SPI_CLKDIV=4)
+target_compile_definitions(bs2_default PRIVATE PICO_FLASH_SPI_CLKDIV=4)
+
+target_link_libraries(${PROJECT_NAME} PRIVATE
+    ${LINK_LIBRARIES}
+    hardware_dma
+    hardware_flash
+    hardware_interp
+    hardware_divider
+    hardware_pio
+    pico_stdlib
+    pico_multicore
+    settings
+)
+
+# No build date in the binary info (pico-sdk's __DATE__), and source paths
+# relative to the repository, so two builds of the same source are the same
+# firmware wherever they are made (with the same toolchain).
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+        PICO_STACK_SIZE=0x1000 PICO_CORE1_STACK_SIZE=0x800
+        PICO_NO_BI_PROGRAM_BUILD_DATE=1)
+target_compile_options(${PROJECT_NAME} PRIVATE
+        -ffile-prefix-map=${TTQUAKE_ROOT}=.)
+
+# Link custom memmap with reserved memory for ROMs
+set_target_properties(${PROJECT_NAME} PROPERTIES
+        PICO_TARGET_LINKER_SCRIPT ${CMAKE_CURRENT_LIST_DIR}/memmap_rp.ld
+)
+
+target_include_directories(${PROJECT_NAME} PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_CURRENT_LIST_DIR}/include
+    ${CMAKE_CURRENT_LIST_DIR}/..
+    ${REPO_ROOT}/include)
+
+pico_set_binary_type(${PROJECT_NAME} rp)
+
+# Fetch the values from the environment variables
+set(RELEASE_TYPE $ENV{RELEASE_TYPE})
+set(RELEASE_VERSION $ENV{RELEASE_VERSION})
+set(RELEASE_DATE $ENV{RELEASE_DATE})
+set(_DEBUG $ENV{DEBUG_MODE})
+
+# If the environment variables are not set, use default values
+if(NOT RELEASE_VERSION)
+
+    # Check if RELEASE_TYPE is set and not empty, otherwise use default "FINAL"
+    if(NOT RELEASE_TYPE OR RELEASE_TYPE STREQUAL "")
+        set(RELEASE_TYPE "final")
+    endif()
+
+    # Determine the file name based on RELEASE_TYPE
+    if(RELEASE_TYPE STREQUAL "final")
+        set(VERSION_FILE_NAME "version.txt")
+    else()
+        set(VERSION_FILE_NAME "version-${RELEASE_TYPE}.txt")
+    endif()
+    
+    # Remove newline character if present
+    string(STRIP "${RELEASE_VERSION}" RELEASE_VERSION)
+
+    # In case version.txt is empty or does not exist, use a default version
+    if("${RELEASE_VERSION}" STREQUAL "")
+        set(RELEASE_VERSION "v0.0.1dev")
+    endif()
+endif()
+
+if(NOT RELEASE_DATE)
+        string(TIMESTAMP CURRENT_DATE_TIME "%Y-%m-%d %H:%M:%S")
+        set(RELEASE_DATE ${CURRENT_DATE_TIME})
+endif()
+
+# Default _DEBUG to 0 when the env var isn't set at all. `if (NOT _DEBUG)`
+# would also fire for the string "0" (CMake treats "0" as falsy), silently
+# turning a CMakePresets release preset into a debug build. Mirrors the
+# pattern used in rp2-atarist-rpikb's CMakeLists.txt.
+if ("${_DEBUG}" STREQUAL "")
+        set(_DEBUG 0)
+endif()
+
+# Debug outputs
+pico_enable_stdio_usb(${PROJECT_NAME} 0)
+# Workaround to disable USB output in release builds
+if(${_DEBUG} STREQUAL "0")
+    pico_enable_stdio_uart(${PROJECT_NAME} 0)
+else()
+    pico_enable_stdio_uart(${PROJECT_NAME} 1)
+endif()
+
+# Print the variables on screen
+message("RELEASE_TYPE: " ${RELEASE_TYPE})
+message("RELEASE_VERSION: " ${RELEASE_VERSION})
+message("RELEASE_DATE: " ${RELEASE_DATE})
+message("DEBUG_MODE: " ${_DEBUG})
+
+# Pass these values to the C compiler
+add_definitions(-DRELEASE_TYPE="${RELEASE_TYPE}")
+add_definitions(-DRELEASE_VERSION="${RELEASE_VERSION}")
+add_definitions(-DRELEASE_DATE="${RELEASE_DATE}")
+
+# Pass the APP_UUID_KEY to the C compiler
+if(DEFINED ENV{APP_UUID_KEY} AND NOT "$ENV{APP_UUID_KEY}" STREQUAL "")
+    message(STATUS "Using APP_UUID_KEY from environment: $ENV{APP_UUID_KEY}")
+    add_definitions(-DCURRENT_APP_UUID_KEY=\"$ENV{APP_UUID_KEY}\")
+else()
+    message(STATUS "Using default UUID")
+    add_definitions(-DCURRENT_APP_UUID_KEY=\"176c379f-ecf4-4fd8-a973-44850d76b3dd\")
+endif()
+
+# Pass the _DEBUG flag to the C compiler
+add_definitions(-D_DEBUG=${_DEBUG})
+
+# Device/Computer type
+add_definitions(-DDISPLAY_ATARIST)
+
+# We don't modify the flash in Core 1
+add_definitions(-DPICO_FLASH_ASSUME_CORE0_SAFE=1)
+
+
+# Remove unused data
+target_link_options(${PROJECT_NAME} PRIVATE
+   "-Wl,--gc-sections"
+   "-Wl,--strip-all"
+)
+
+# No clang-tidy: the renderer is id's code, kept close to the original so
+# the two can be compared, and it does not follow .clang-tidy's naming.
+
+# Find clang-format executable
+find_program(CLANG_FORMAT_BIN NAMES clang-format)
+
+if(CLANG_FORMAT_BIN)
+    message(STATUS "Found clang-format: ${CLANG_FORMAT_BIN}")
+    message(STATUS "Linting in the source dir: ${CMAKE_SOURCE_DIR}")
+
+    # Add a custom target to run clang-format on all source files
+    file(GLOB_RECURSE ALL_CXX_SOURCE_FILES
+        "${CMAKE_SOURCE_DIR}/*.c"
+        "${CMAKE_SOURCE_DIR}/include/*.h"
+    )
+
+    add_custom_target(clang-format
+        COMMAND ${CLANG_FORMAT_BIN}
+        -i
+        -style=file
+        ${ALL_CXX_SOURCE_FILES}
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/../..
+        COMMENT "Running clang-format on the source code..."
+        VERBATIM
+    )
+
+else()
+    message(WARNING "clang-format not found!")
+endif()

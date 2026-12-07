@@ -21,6 +21,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "quakedef.h"
 #include "r_local.h"
+#ifdef TTQUAKE
+#include "sc_tt.h"
+#endif
 
 //define	PASSAGES
 
@@ -259,6 +262,9 @@ void R_Init (void)
 #endif	// id386
 
 	D_Init ();
+#ifdef TTQUAKE
+	SC_Init ();		// TTQUAKE: a SidecarT to draw the view
+#endif
 }
 
 /*
@@ -324,6 +330,9 @@ void R_NewMap (void)
 	r_viewchanged = false;
 #ifdef PASSAGES
 CreatePassages ();
+#endif
+#ifdef TTQUAKE
+	SC_NewMap ();	// TTQUAKE: the level to the SidecarT
 #endif
 }
 
@@ -1115,6 +1124,8 @@ void R_RenderView (void)
 			cl.worldmodel)->contents);
 	return;
 #endif
+	if (SC_RenderView ())
+		return;		// the SidecarT draws it
 	VID_Begin3D ();
 	R_RenderView_ ();
 	VID_End3D ();

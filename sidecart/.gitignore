@@ -1,0 +1,13 @@
+build/
+build-*/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+/uuid.txt
+/rp/build-*/
+/rp/dist/
+/target/atarist/build/
+/target/atarist/dist/
+/target/atarist/src/version.inc
+/tmp/

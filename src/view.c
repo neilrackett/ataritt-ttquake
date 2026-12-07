@@ -21,6 +21,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "quakedef.h"
 #include "r_local.h"
+#ifdef TTQUAKE
+#include "sc_tt.h"
+#endif
 
 /*
 
@@ -1015,7 +1018,12 @@ void V_RenderView (void)
 			V_CalcRefdef ();
 	}
 
-#if !defined(TTQUAKE) || !defined(TT_NORENDER)	// TTQUAKE: the renderer's
+#ifdef TTQUAKE
+#ifndef TT_NORENDER	// TTQUAKE: the renderer's, not a SidecarT's
+	if (!SC_Active ())
+		R_PushDlights ();
+#endif
+#else
 	R_PushDlights ();
 #endif
 

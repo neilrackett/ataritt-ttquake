@@ -32,6 +32,11 @@
  * With vid_scanlines 1, each canvas row goes to the first of its two
  * scanlines only (c2p_full1, c2p_half2), and the second stays black: half
  * the writes to ST-RAM, and a picture like a 15 kHz monitor's.
+ *
+ * With a SidecarT (sc_tt.c), the cartridge draws the view and leaves it in
+ * its window as planes: the view's rows are copied from there, and a row
+ * the 2D drew over is put together from the cartridge's own copy of the
+ * view, a byte a pixel.
  */
 
 #include <mint/osbind.h>
@@ -43,6 +48,7 @@
 #include "quakedef.h"
 #include "d_local.h"
 #include "tt.h"
+#include "sc_tt.h"
 
 viddef_t vid;					// global video state
 unsigned short d_8to16table[256];
@@ -85,7 +91,7 @@ static int palette_changed;
 
 static unsigned char rowdirty[CANVAS_H];
 static vrect_t view;			// the 3D view on the canvas; width 0 for none
-static int view_drawn;			// R_RenderView drew this frame
+static int view_drawn;			// R_RenderView drew this frame: 2, the SidecarT
 static int view_was_drawn;
 static viddef_t vid2d;
 static int in3d;
@@ -225,6 +231,11 @@ void VID_End3D (void)
 void VID_ViewDrawn (void)
 {
 	view_drawn = 1;
+}
+
+void VID_ViewSidecart (void)
+{
+	view_drawn = 2;
 }
 
 /*
@@ -482,6 +493,39 @@ static void compose_row (byte *dst, int y)
 
 /*
 ================
+compose_row_sc
+
+As compose_row, with the view's pixels from the SidecarT's copy of it,
+two a word, the first in the low byte
+================
+*/
+static void compose_row_sc (byte *dst, int y)
+{
+	byte *c = canvas + y * CANVAS_W + view.x;
+	const volatile unsigned short *v = SC_ViewRow ((y - view.y) >> 1);
+	byte *o = compose;
+	int i, p, w;
+
+	for (i = view.width >> 2; i; i--)
+	{
+		w = *v++;
+		p = w & 0xff;
+		*o++ = *c == TRANSPARENT ? p : *c;
+		*c++ = TRANSPARENT;
+		*o++ = *c == TRANSPARENT ? p : *c;
+		*c++ = TRANSPARENT;
+		p = w >> 8;
+		*o++ = *c == TRANSPARENT ? p : *c;
+		*c++ = TRANSPARENT;
+		*o++ = *c == TRANSPARENT ? p : *c;
+		*c++ = TRANSPARENT;
+	}
+	(scanlines ? c2p_full1 : c2p_full2) (compose, CANVAS_W,
+			dst + y * 2 * LINE_BYTES + view.x, view.width >> 4, 1);
+}
+
+/*
+================
 VID_Update
 ================
 */
@@ -491,6 +535,7 @@ void VID_Update (vrect_t *rects)
 	int bit = 1 << hidden;
 	byte *dst;
 	int y, y0, y1, hy, start;
+	int bus = 0;
 
 	// the page went off screen at the VBL after the flip: wait for it
 	while (TT_FRCLOCK == flip_clock)
@@ -499,6 +544,23 @@ void VID_Update (vrect_t *rects)
 
 	if ((vid_scanlines.value != 0) != scanlines)
 		set_scanlines (vid_scanlines.value != 0);
+
+	// the SidecarT's view: the frame sent last time, then this one's
+	// records, so that it draws while the TT runs the next frame; or with
+	// sc_pipeline 0, this one's and then the frame itself. Without a frame
+	// to show (the first, or the view's size changed), black.
+	if (view_drawn == 2)
+	{
+		bus = 1;
+		SC_BusBegin ();
+		if (!sc_pipeline.value)
+			SC_SendFrame ();
+		if (!view.width || !SC_WaitFrame (view.width >> 1, view.height >> 1))
+		{
+			memset (viewbuf, 0, VIEW_W * VIEW_H);
+			view_drawn = 1;
+		}
+	}
 
 	if (!view_drawn && view_was_drawn && view.width)
 	{
@@ -523,8 +585,16 @@ void VID_Update (vrect_t *rects)
 		{
 			if (rowdirty[y] & OVERLAY || rowdirty[y + 1] & OVERLAY)
 			{
-				compose_row (dst, y);
-				compose_row (dst, y + 1);
+				if (view_drawn == 2)
+				{
+					compose_row_sc (dst, y);
+					compose_row_sc (dst, y + 1);
+				}
+				else
+				{
+					compose_row (dst, y);
+					compose_row (dst, y + 1);
+				}
 				rowdirty[y] &= ~OVERLAY;
 				rowdirty[y + 1] &= ~OVERLAY;
 				y += 2;
@@ -534,9 +604,13 @@ void VID_Update (vrect_t *rects)
 			while (y < y1 && !(rowdirty[y] & OVERLAY) && !(rowdirty[y + 1] & OVERLAY))
 				y += 2;
 			hy = start >> 1;
-			(scanlines ? c2p_half2 : c2p_half4) (viewbuf + hy * VIEW_W +
-					(view.x >> 1), VIEW_W, dst + start * 2 * LINE_BYTES + view.x,
-					view.width >> 4, (y - start) >> 1);
+			if (view_drawn == 2)
+				SC_CopyRows (dst + start * 2 * LINE_BYTES + view.x,
+						(start - y0) >> 1, (y - start) >> 1, scanlines ? 2 : 4);
+			else
+				(scanlines ? c2p_half2 : c2p_half4) (viewbuf + hy * VIEW_W +
+						(view.x >> 1), VIEW_W, dst + start * 2 * LINE_BYTES +
+						view.x, view.width >> 4, (y - start) >> 1);
 		}
 		for (y = 0; y < CANVAS_H; y++)
 			rowdirty[y] &= ~bit;
@@ -546,6 +620,12 @@ void VID_Update (vrect_t *rects)
 		convert_runs (dst, 0, CANVAS_H, 0, CANVAS_W, bit);
 		for (y = 0; y < CANVAS_H; y++)
 			rowdirty[y] &= ~(bit | OVERLAY);
+	}
+	if (bus)
+	{
+		if (sc_pipeline.value)
+			SC_SendFrame ();
+		SC_BusEnd ();
 	}
 	view_was_drawn = view_drawn;
 	view_drawn = 0;

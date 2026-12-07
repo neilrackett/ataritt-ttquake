@@ -24,6 +24,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "quakedef.h"
 #include "r_local.h"
+#ifdef TTQUAKE
+#include "sc_tt.h"
+#include "quake_md_protocol.h"
+#endif
 
 #define MAX_PARTICLES			2048	// default max # of particles at one
 										//  time
@@ -102,6 +106,13 @@ void R_DarkFieldParticles (entity_t *ent)
 	vec3_t		dir;
 	vec3_t		org;
 
+#ifdef TTQUAKE
+	if (SC_Active ())
+	{
+		SC_PartEvent (MD_PE_DARKFIELD, ent->origin, NULL, 0, 0);
+		return;
+	}
+#endif
 	org[0] = ent->origin[0];
 	org[1] = ent->origin[1];
 	org[2] = ent->origin[2];
@@ -164,6 +175,13 @@ void R_EntityParticles (entity_t *ent)
 	vec3_t		forward;
 	float		dist;
 	
+#ifdef TTQUAKE
+	if (SC_Active ())
+	{
+		SC_PartEvent (MD_PE_ENTITY, ent->origin, NULL, 0, 0);
+		return;
+	}
+#endif
 	dist = 64;
 	count = 50;
 
@@ -221,6 +239,9 @@ void R_ClearParticles (void)
 {
 	int		i;
 	
+#ifdef TTQUAKE
+	SC_PartEvent (MD_PE_CLEAR, NULL, NULL, 0, 0);	// the SidecarT's too
+#endif
 	free_particles = &particles[0];
 	active_particles = NULL;
 
@@ -321,6 +342,13 @@ void R_ParticleExplosion (vec3_t org)
 	int			i, j;
 	particle_t	*p;
 	
+#ifdef TTQUAKE
+	if (SC_Active ())
+	{
+		SC_PartEvent (MD_PE_EXPLOSION, org, NULL, 0, 0);
+		return;
+	}
+#endif
 	for (i=0 ; i<1024 ; i++)
 	{
 		if (!free_particles)
@@ -370,6 +398,13 @@ void R_ParticleExplosion2 (vec3_t org, int colorStart, int colorLength)
 	particle_t	*p;
 	int			colorMod = 0;
 
+#ifdef TTQUAKE
+	if (SC_Active ())
+	{
+		SC_PartEvent (MD_PE_EXPLOSION2, org, NULL, colorStart, colorLength);
+		return;
+	}
+#endif
 	for (i=0; i<512; i++)
 	{
 		if (!free_particles)
@@ -407,6 +442,13 @@ void R_BlobExplosion (vec3_t org)
 	int			i, j;
 	particle_t	*p;
 	
+#ifdef TTQUAKE
+	if (SC_Active ())
+	{
+		SC_PartEvent (MD_PE_BLOB, org, NULL, 0, 0);
+		return;
+	}
+#endif
 	for (i=0 ; i<1024 ; i++)
 	{
 		if (!free_particles)
@@ -456,6 +498,13 @@ void R_RunParticleEffect (vec3_t org, vec3_t dir, int color, int count)
 	int			i, j;
 	particle_t	*p;
 	
+#ifdef TTQUAKE
+	if (SC_Active ())
+	{
+		SC_PartEvent (MD_PE_EFFECT, org, dir, color, count);
+		return;
+	}
+#endif
 	for (i=0 ; i<count ; i++)
 	{
 		if (!free_particles)
@@ -521,6 +570,13 @@ void R_LavaSplash (vec3_t org)
 	float		vel;
 	vec3_t		dir;
 
+#ifdef TTQUAKE
+	if (SC_Active ())
+	{
+		SC_PartEvent (MD_PE_LAVA, org, NULL, 0, 0);
+		return;
+	}
+#endif
 	for (i=-16 ; i<16 ; i++)
 		for (j=-16 ; j<16 ; j++)
 			for (k=0 ; k<1 ; k++)
@@ -567,6 +623,13 @@ void R_TeleportSplash (vec3_t org)
 	float		vel;
 	vec3_t		dir;
 
+#ifdef TTQUAKE
+	if (SC_Active ())
+	{
+		SC_PartEvent (MD_PE_TELEPORT, org, NULL, 0, 0);
+		return;
+	}
+#endif
 	for (i=-16 ; i<16 ; i+=4)
 		for (j=-16 ; j<16 ; j+=4)
 			for (k=-24 ; k<32 ; k+=4)
@@ -609,6 +672,13 @@ void R_RocketTrail (vec3_t start, vec3_t end, int type)
 	int			dec;
 	static int	tracercount;
 
+#ifdef TTQUAKE
+	if (SC_Active ())
+	{
+		SC_PartEvent (MD_PE_TRAIL, start, end, type, 0);
+		return;
+	}
+#endif
 	VectorSubtract (end, start, vec);
 	len = VectorNormalize (vec);
 	if (type < 128)

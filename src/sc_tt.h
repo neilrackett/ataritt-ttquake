@@ -1,0 +1,71 @@
+/*
+ * Copyright (C) 2026 Neil Rackett
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/*
+ * TTQUAKE with a SidecarTridge Multi-device and the TTQUAKE Accelerator
+ * firmware (sidecart/): the cartridge draws the 3D view.
+ *
+ * At each level TTQUAKE writes a pack of the level to the cartridge's
+ * flash, built from the models it has loaded (sc_pack_tt.c). Each frame
+ * it sends what id's renderer would have taken from the client: the view,
+ * the leaves in sight, the light styles and dynamic lights, the entities
+ * with each alias model's pose, and the particle effects the client asked
+ * for. The cartridge draws the view and leaves it in its window as TT low
+ * planes, which VID_Update copies to the screen.
+ *
+ * The cartridge draws a frame while the TT runs the game for the next:
+ * VID_Update waits for the frame sent before, copies it, then sends this
+ * one's (sc_pipeline 1, the default), so the view is a frame behind the
+ * 2D. sc_pipeline 0 sends a frame and waits for it in the same update.
+ *
+ * Without a cartridge, with -nosidecart, with sc_draw 0, or once it has
+ * failed, the TT draws the view itself, as before.
+ */
+
+#ifndef SC_TT_H
+#define SC_TT_H
+
+extern cvar_t	sc_draw;
+extern cvar_t	sc_pipeline;
+
+void SC_Init (void);			/* R_Init: find the cartridge, HELLO */
+void SC_NewMap (void);			/* R_NewMap: the level's pack */
+qboolean SC_Active (void);		/* the cartridge draws the view */
+qboolean SC_RenderView (void);	/* R_RenderView: the frame's records */
+
+/* vid_tt.c, inside VID_Update */
+void SC_BusBegin (void);		/* the data cache off, for the cartridge */
+void SC_BusEnd (void);
+void SC_SendFrame (void);		/* the records SC_RenderView made */
+qboolean SC_WaitFrame (int w, int h);	/* the frame sent last, w x h: ready */
+void SC_CopyRows (unsigned char *dst, int row, int rows, int lines);
+const volatile unsigned short *SC_ViewRow (int row);	/* its pixels, 2 a word */
+
+/* r_part.c: the particle effects, for the cartridge to make */
+void SC_PartEvent (int type, const float *a, const float *b, int i0, int i1);
+
+/* sc_pack_tt.c */
+qboolean SC_BuildPack (char *why, int whysize);
+
+/* sc_tt.c, for sc_pack_tt.c */
+int SC_PackSend (const void *buf, int bytes, unsigned long offset,
+		unsigned long id);
+unsigned long SC_PackMax (void);
+int SC_PackBegin (unsigned long id, unsigned long size);
+int SC_PackEnd (unsigned long id, unsigned long sum);
+int SC_ModelIndex (struct model_s *m);
+void SC_SetModels (struct model_s **models, int n);
+
+/* sc_cart_tt.S */
+extern long	sc_timeout;
+extern unsigned long	sc_token_salt;
+int sc_command (long cmd, long d3, long d4);
+int sc_write (long cmd, const void *buf, long bytes, long d3, long d4, long d5);
+void sc_copy_rows (const volatile void *src, void *dst, long rows, long bytes,
+		long lines);
+unsigned long sc_cacr_swap (unsigned long keep, unsigned long set);
+void sc_cacr_put (unsigned long value);
+
+#endif
