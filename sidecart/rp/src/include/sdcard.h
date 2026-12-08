@@ -4,6 +4,8 @@
  * Date: December 2024, February 2026
  * Copyright: 2024-2026 - GOODDATA LABS SL
  * Description: Header for sdcard.c which manages the SD card
+ * Modified: 2026 Neil Rackett, for the Quake Accelerator: without the
+ *           card's size and free space, which it doesn't use
  */
 
 #ifndef SDCARD_H
@@ -105,36 +107,6 @@ void sdcard_changeSpiSpeed(int baudRateKbits);
  * operations.
  */
 void sdcard_setSpiSpeedSettings();
-
-/**
- * @brief Retrieve SD card storage information.
- *
- * Obtains details regarding the SD card by determining both total capacity and
- * available free space in megabytes.
- *
- * @param fsPtr Pointer to the FATFS object associated with the SD card.
- * @param totalSizeMb Pointer to a variable where the total storage (in MB) is
- * stored.
- * @param freeSpaceMb Pointer to a variable where the free space (in MB) is
- * stored.
- */
-void sdcard_getInfo(FATFS *fsPtr, uint32_t *totalSizeMb, uint32_t *freeSpaceMb);
-
-/**
- * @brief Indicates whether the SD filesystem is currently mounted.
- *
- * @return true if mounted and usable; false otherwise.
- */
-bool sdcard_isMounted(void);
-
-/**
- * @brief Retrieves total and free SD card space from the mounted filesystem.
- *
- * @param totalSizeMb Output total size in MB.
- * @param freeSpaceMb Output free space in MB.
- * @return true on success, false on failure or if not mounted.
- */
-bool sdcard_getMountedInfo(uint32_t *totalSizeMb, uint32_t *freeSpaceMb);
 
 // Hardware Configuration of SPI "objects"
 

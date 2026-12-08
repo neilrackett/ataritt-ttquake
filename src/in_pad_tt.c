@@ -118,27 +118,26 @@ static unsigned long joy_buttons (void)
 /* The key a button presses, or 0 */
 static int button_key (unsigned long button, int mode)
 {
-	if (mode != PLAY)
-	{
-		switch (button)
-		{
-		case XPAD_UP:		return K_UPARROW;
-		case XPAD_DOWN:		return K_DOWNARROW;
-		case XPAD_LEFT:		return K_LEFTARROW;
-		case XPAD_RIGHT:	return K_RIGHTARROW;
-		case XPAD_SOUTH:
-		case XPAD_TR2:		return mode == ASK ? 'y' : K_ENTER;
-		case XPAD_EAST:		return mode == ASK ? 'n' : K_ESCAPE;
-		case XPAD_START:	return K_ESCAPE;
-		default:			return 0;
-		}
-	}
 	switch (button)
 	{
 	case XPAD_UP:		return K_UPARROW;
 	case XPAD_DOWN:		return K_DOWNARROW;
 	case XPAD_LEFT:		return K_LEFTARROW;
 	case XPAD_RIGHT:	return K_RIGHTARROW;
+	case XPAD_START:	return K_ESCAPE;
+	}
+	if (mode != PLAY)
+	{
+		switch (button)
+		{
+		case XPAD_SOUTH:
+		case XPAD_TR2:		return mode == ASK ? 'y' : K_ENTER;
+		case XPAD_EAST:		return mode == ASK ? 'n' : K_ESCAPE;
+		default:			return 0;
+		}
+	}
+	switch (button)
+	{
 	case XPAD_SOUTH:
 	case XPAD_TR2:		return K_CTRL;
 	case XPAD_EAST:		return K_SPACE;
@@ -148,7 +147,6 @@ static int button_key (unsigned long button, int mode)
 	case XPAD_TR:		return '.';
 	case XPAD_TL2:		return K_SHIFT;
 	case XPAD_SELECT:	return K_TAB;
-	case XPAD_START:	return K_ESCAPE;
 	case XPAD_THUMBR:	return K_END;
 	default:			return 0;
 	}

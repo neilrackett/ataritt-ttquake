@@ -148,21 +148,14 @@ static unsigned long SC_Status32 (int word)
 	return ((unsigned long)hi << 16) | lo;
 }
 
-/* a command the TT waits on, with bytes of buf (none if NULL): sent with
- * an ask word, then the wait until the cartridge has run it
- * (MD_ST_ANSWER); 0, or -1 */
+/* a command the TT waits on, with bytes of buf: sent with an ask word,
+ * then the wait until the cartridge has run it (MD_ST_ANSWER); 0, or -1 */
 static int SC_Ask (long cmd, const void *buf, int bytes, long d3, long d4,
 		int seconds)
 {
-	static unsigned short	zero;
 	unsigned long	t;
 	int		rc;
 
-	if (!buf)
-	{
-		buf = &zero;
-		bytes = 2;
-	}
 	if (!sc_ask)
 		sc_ask = (unsigned short)(SC_Ticks () * 2654435761UL >> 16) | 1;
 	sc_ask += 2;
@@ -237,24 +230,17 @@ are made, and each touch of the cartridge through Supexec.
 
 #define COPYBUF		16384	// the TT's reads, while it starts
 
-static int		sc_probed;		// 1 it can draw, -1 it can't, 0 not asked
 static char		sc_said[MD_RESULT_SIZE + 64];	// for SC_Init to say
 
 // the paks, and HELLO's buffer
 static unsigned short	hello[MD_HELLO_WORDS];
 static char		pakpath[MD_MAX_PAKS][MAX_OSPATH];
-static long		paksize[MD_MAX_PAKS];
 static int		numpaks;
 
 // HELLO's answer, for user mode
 static int		hello_rc;		// 1 answered, 0 no cartridge, -1 no answer
 static unsigned short	hello_proto, hello_caps, hello_paksok;
 static char		hello_text[MD_RESULT_SIZE];
-
-static long LittleLong4 (const byte *p)
-{
-	return p[0] | (p[1] << 8) | (p[2] << 16) | ((long)p[3] << 24);
-}
 
 /* the paks of id1, as COM_InitFilesystem and COM_AddGameDirectory will
  * find them, into HELLO's buffer: each one's files, size and directory,
@@ -287,8 +273,8 @@ static void SC_FindPaks (byte *buf, int bufsize)
 		dirofs = dirlen = -1;
 		if (Sys_FileRead (h, header, 12) == 12 && !memcmp (header, "PACK", 4))
 		{
-			dirofs = LittleLong4 (header + 4);
-			dirlen = LittleLong4 (header + 8);
+			dirofs = md_le32 (header + 4);
+			dirlen = md_le32 (header + 8);
 		}
 		if (dirofs < 12 || dirlen < 0 || dirlen % 64 || dirofs + dirlen > len)
 		{
@@ -314,7 +300,6 @@ static void SC_FindPaks (byte *buf, int bufsize)
 		md_put32 (w + MD_HP_DIRSUM, md_sum_value (&s));
 		// the card's name, as the 68030 stores bytes: high first
 		sprintf ((char *)(w + MD_HP_NAME), "ID1/PAK%i.PAK", i);
-		paksize[i] = len;
 	}
 	hello[MD_HELLO_NUMPAKS] = numpaks;
 }
@@ -439,8 +424,8 @@ static long SC_CopyChunk (void)
  * under its name */
 static qboolean SC_CopyPak (int i, byte *buf)
 {
-	const char	*name = (const char *)(hello + MD_HELLO_PAKS +
-			i * MD_HP_WORDS + MD_HP_NAME);
+	const unsigned short	*w = hello + MD_HELLO_PAKS + i * MD_HP_WORDS;
+	const char	*name = (const char *)(w + MD_HP_NAME);
 	unsigned long	t0 = 0;
 	long	offset, got, k, rc = 0;
 	int		h, percent, shown = -1;
@@ -453,7 +438,7 @@ static qboolean SC_CopyPak (int i, byte *buf)
 	while (Cconis ())	// keys pressed while it started
 		Cnecin ();
 	cp_pak = i;
-	cp_size = paksize[i];
+	cp_size = md_get32 (w + MD_HP_SIZE);
 	for (offset = 0; offset < cp_size && !rc; offset += got)
 	{
 		got = cp_size - offset < COPYBUF ? cp_size - offset : COPYBUF;
@@ -515,8 +500,8 @@ SC_Start
 
 From main, in user mode, before the game takes the screen: is there a
 cartridge with the Quake Accelerator, and has it the TT's paks? A pak it
-hasn't is copied to it now. True if it can draw the levels. Asked once,
-and the answer kept for SC_Init to say.
+hasn't is copied to it now. True if it can draw the levels; the answer
+kept for SC_Init to say.
 ================
 */
 long SC_Start (void)
@@ -524,9 +509,6 @@ long SC_Start (void)
 	byte	*buf;
 	int		i, all;
 
-	if (sc_probed)
-		return sc_probed > 0;
-	sc_probed = -1;
 	if (COM_CheckParm ("-nosidecart"))
 	{
 		strcpy (sc_said, "not looked for (-nosidecart)");
@@ -579,7 +561,7 @@ long SC_Start (void)
 		if (hello_rc == 1 && (hello_paksok & all) == all)
 		{
 			sprintf (sc_said, "%s draws the view", hello_text);
-			sc_probed = 1;
+			sc_present = true;
 		}
 		else if (hello_rc == 1)
 			sprintf (sc_said, "%s; the TT draws the view", hello_text);
@@ -587,7 +569,7 @@ long SC_Start (void)
 			strcpy (sc_said, "no answer to HELLO");
 	}
 	Mfree (buf);
-	return sc_probed > 0;
+	return sc_present;
 }
 
 static void SC_Info_f (void)
@@ -635,7 +617,6 @@ void SC_Init (void)
 	Cvar_RegisterVariable (&sc_stats);
 	Cmd_AddCommand ("scinfo", SC_Info_f);
 
-	sc_present = sc_probed > 0;
 	Con_Printf ("SidecarT: %s\n", sc_said);
 	if (tt_lean)
 		Con_Printf ("SidecarT: lean, the TT keeping what the game needs\n");
@@ -730,8 +711,8 @@ void SC_NewMap (void)
 	why = text;
 	if (rc || state != MD_PACK_ERROR)
 		why = "it stopped answering";
-	else if (!strncmp (why, "Quake Accelerator: ", 19))
-		why += 19;
+	else if (!strncmp (why, MD_NAME ": ", sizeof (MD_NAME ": ") - 1))
+		why += sizeof (MD_NAME ": ") - 1;
 failed:
 	if (tt_lean)
 		Sys_Error ("The Quake Accelerator can't draw %s: %s",

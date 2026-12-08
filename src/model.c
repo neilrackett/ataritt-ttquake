@@ -424,6 +424,8 @@ static void Mod_ReadLump (lump_t *l)
 /* TTQuake: len bytes at ofs in a lump of the map, from wherever it is */
 static void Mod_ReadAt (lump_t *l, int ofs, void *buf, int len)
 {
+	if (!len)
+		return;		// a lean level's texture: no seek for nothing
 	if (mod_file == -1)
 		memcpy (buf, mod_base + l->fileofs + ofs, len);
 	else
@@ -858,94 +860,6 @@ static void Mod_SetBox (short *box, float *mins, float *maxs)
 }
 #endif
 
-#ifdef TTQUAKE
-/*
-================
-Mod_TexExtents
-
-TTQuake: CalcSurfaceExtents' sums, from a face's n corners (the SidecarT
-makes them as the 68882 does, in md_build.c)
-================
-*/
-void Mod_TexExtents (float **corner, int n, mtexinfo_t *tex,
-	short *texturemins, short *extents)
-{
-	float	mins[2], maxs[2], val;
-	int		i,j;
-	int		bmins[2], bmaxs[2];
-
-	mins[0] = mins[1] = 999999;
-	maxs[0] = maxs[1] = -99999;
-
-	for (i=0 ; i<n ; i++)
-	{
-		for (j=0 ; j<2 ; j++)
-		{
-			val = corner[i][0] * tex->vecs[j][0] + 
-				corner[i][1] * tex->vecs[j][1] +
-				corner[i][2] * tex->vecs[j][2] +
-				tex->vecs[j][3];
-			if (val < mins[j])
-				mins[j] = val;
-			if (val > maxs[j])
-				maxs[j] = val;
-		}
-	}
-
-	for (i=0 ; i<2 ; i++)
-	{	
-		bmins[i] = floor(mins[i]/16);
-		bmaxs[i] = ceil(maxs[i]/16);
-
-		texturemins[i] = bmins[i] * 16;
-		extents[i] = (bmaxs[i] - bmins[i]) * 16;
-		if ( !(tex->flags & TEX_SPECIAL) && extents[i] > 256)
-			Sys_Error ("Bad surface extents");
-	}
-}
-
-void CalcSurfaceExtents (msurface_t *s)
-{
-	int		i,j, e;
-	mvertex_t	*v;
-	float	boxmins[3], boxmaxs[3];
-	float	*corner[MAX_FACE_CORNERS];
-
-	if (s->numedges > MAX_FACE_CORNERS)
-		Sys_Error ("%s has a face of %i edges", loadmodel->name, s->numedges);
-
-	boxmins[0] = boxmins[1] = boxmins[2] = 999999;
-	boxmaxs[0] = boxmaxs[1] = boxmaxs[2] = -999999;
-
-	for (i=0 ; i<s->numedges ; i++)
-	{
-		e = loadmodel->surfedges[s->firstedge+i];
-		if (e >= 0)
-			v = &loadmodel->vertexes[loadmodel->edges[e].v[0]];
-		else
-			v = &loadmodel->vertexes[loadmodel->edges[-e].v[1]];
-		corner[i] = v->position;
-
-		for (j=0 ; j<3 ; j++)
-		{
-			if (v->position[j] < boxmins[j])
-				boxmins[j] = v->position[j];
-			if (v->position[j] > boxmaxs[j])
-				boxmaxs[j] = v->position[j];
-		}
-	}
-
-	Mod_TexExtents (corner, s->numedges, s->texinfo, s->texturemins,
-		s->extents);
-
-	for (i=0 ; i<3 ; i++)
-	{
-		boxmins[i] = floor (boxmins[i]);
-		boxmaxs[i] = ceil (boxmaxs[i]);
-	}
-	Mod_SetBox (s->box, boxmins, boxmaxs);
-}
-#else
 void CalcSurfaceExtents (msurface_t *s)
 {
 	float	mins[2], maxs[2], val;
@@ -953,6 +867,12 @@ void CalcSurfaceExtents (msurface_t *s)
 	mvertex_t	*v;
 	mtexinfo_t	*tex;
 	int		bmins[2], bmaxs[2];
+#ifdef TTQUAKE
+	float	boxmins[3], boxmaxs[3];
+
+	boxmins[0] = boxmins[1] = boxmins[2] = 999999;
+	boxmaxs[0] = boxmaxs[1] = boxmaxs[2] = -999999;
+#endif
 
 	mins[0] = mins[1] = 999999;
 	maxs[0] = maxs[1] = -99999;
@@ -966,6 +886,16 @@ void CalcSurfaceExtents (msurface_t *s)
 			v = &loadmodel->vertexes[loadmodel->edges[e].v[0]];
 		else
 			v = &loadmodel->vertexes[loadmodel->edges[-e].v[1]];
+
+#ifdef TTQUAKE
+		for (j=0 ; j<3 ; j++)
+		{
+			if (v->position[j] < boxmins[j])
+				boxmins[j] = v->position[j];
+			if (v->position[j] > boxmaxs[j])
+				boxmaxs[j] = v->position[j];
+		}
+#endif
 		
 		for (j=0 ; j<2 ; j++)
 		{
@@ -991,8 +921,15 @@ void CalcSurfaceExtents (msurface_t *s)
 			Sys_Error ("Bad surface extents");
 	}
 
-}
+#ifdef TTQUAKE
+	for (i=0 ; i<3 ; i++)
+	{
+		boxmins[i] = floor (boxmins[i]);
+		boxmaxs[i] = ceil (boxmaxs[i]);
+	}
+	Mod_SetBox (s->box, boxmins, boxmaxs);
 #endif
+}
 
 
 /*

@@ -30,10 +30,9 @@
 #define COPY_TMP FOLDER "/COPY.TMP"
 #define MAKE_TMP CACHE "/MAKING.TMP"
 #define SAVE_TMP CACHE "/SAVING.TMP"
-#define STAMP CACHE "/FIRMWARE.TXT"
+#define STAMP CACHE "/STAMP.TXT"
 
-/* The window after a LEVEL's request (MD_LEVEL_WORDS, under 4 KB). */
-#define SCRATCH_AT 4096u
+/* The window after a LEVEL's request. */
 #define SCRATCH_BYTES (16u * 1024u)
 
 typedef struct {
@@ -63,16 +62,16 @@ static uint32_t s_tmp_end;
 static FIL *s_copy;
 static uint32_t s_copy_done;
 static unsigned s_copy_pak;
-static bool s_stamped; /* the cache's stamp checked (md_sd_cache_stamp) */
+static uint32_t s_stamp; /* the cache's stamp, once checked; 0 before */
+
+static void copy_reset(void);
 
 static uint8_t *scratch(void) {
-  uint32_t size;
-  return md_main_window(&size) + SCRATCH_AT;
+  return md_main_window(NULL) + MD_REQUEST_BYTES;
 }
 
 void md_sd_init(bool mounted) { s_sd = mounted; }
 bool md_sd_ok(void) { return s_sd; }
-unsigned md_sd_numpaks(void) { return s_numpaks; }
 
 bool md_sd_paks_ok(void) {
   if (!s_sd || !s_numpaks) return false;
@@ -122,11 +121,6 @@ static bool file_read(FIL *f, uint32_t pos, void *dst, uint32_t len) {
          br == len;
 }
 
-static uint32_t rd32(const uint8_t *p) {
-  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
-         ((uint32_t)p[3] << 24);
-}
-
 /* The file at path against what the TT said of its pak: 0, or
  * MD_ERR_NO_PAK or MD_ERR_PAK_DIFF. */
 static uint16_t pak_check(const char *path, const pak_t *p) {
@@ -135,8 +129,8 @@ static uint16_t pak_check(const char *path, const pak_t *p) {
   if (!f) return MD_ERR_NO_PAK;
   uint16_t err = MD_ERR_PAK_DIFF;
   if (f_size(f) == p->size && file_read(f, 0, hdr, sizeof(hdr)) &&
-      !memcmp(hdr, "PACK", 4) && rd32(hdr + 4) == p->dirofs &&
-      rd32(hdr + 8) == (uint32_t)p->files * 64u) {
+      !memcmp(hdr, "PACK", 4) && md_le32(hdr + 4) == p->dirofs &&
+      md_le32(hdr + 8) == (uint32_t)p->files * 64u) {
     /* its directory, against the TT's sum of it */
     md_sum_t s = {0, 0};
     uint8_t *buf = scratch();
@@ -158,7 +152,7 @@ uint16_t md_sd_hello(const uint16_t *b, uint32_t words, uint16_t *ok,
                      char *why, unsigned whysize) {
   uint16_t err = 0;
   md_sd_close();
-  md_sd_copy_reset();
+  copy_reset();
   *ok = 0;
   why[0] = 0;
   s_numpaks = 0;
@@ -198,14 +192,13 @@ uint16_t md_sd_hello(const uint16_t *b, uint32_t words, uint16_t *ok,
   return err;
 }
 
-void md_sd_paks_key(md_sum_t *s, uint32_t *fnv) {
-  for (unsigned i = 0; i < s_numpaks; i++) {
-    const pak_t *p = &s_paks[i];
-    const uint32_t v[4] = {p->files, p->size, p->dirofs, p->dirsum};
-    md_sum(s, (const uint8_t *)v, sizeof(v));
-    for (unsigned j = 0; j < sizeof(v); j++)
-      *fnv = (*fnv ^ ((const uint8_t *)v)[j]) * 16777619u;
-  }
+bool md_sd_pak_ident(unsigned i, uint32_t ident[4]) {
+  if (i >= s_numpaks) return false;
+  ident[0] = s_paks[i].files;
+  ident[1] = s_paks[i].size;
+  ident[2] = s_paks[i].dirofs;
+  ident[3] = s_paks[i].dirsum;
+  return true;
 }
 
 /* ------------------------------------------------------------------ */
@@ -214,12 +207,12 @@ void md_sd_paks_key(md_sum_t *s, uint32_t *fnv) {
 
 /* Bytes first, state last: the TT reads the state, then how far. */
 static void copy_publish(uint16_t state) {
-  md_main_status(MD_ST_COPY_DONE, (uint16_t)s_copy_done);
-  md_main_status(MD_ST_COPY_DONE + 1, (uint16_t)(s_copy_done >> 16));
+  md_main_status32(MD_ST_COPY_DONE, s_copy_done);
   md_main_status(MD_ST_COPY_STATE, state);
 }
 
-void md_sd_copy_reset(void) {
+/* No copy under way (a new HELLO): a part copied goes. */
+static void copy_reset(void) {
   if (s_copy) {
     file_close(&s_copy);
     f_unlink(COPY_TMP);
@@ -229,13 +222,11 @@ void md_sd_copy_reset(void) {
 }
 
 static void copy_fail(const char *why) {
-  char text[96];
   if (s_copy) {
     file_close(&s_copy);
     f_unlink(COPY_TMP);
   }
-  snprintf(text, sizeof(text), "Quake Accelerator: %s", why);
-  md_main_result(text);
+  md_main_result(MD_NAME ": %s", why);
   copy_publish(MD_CS_ERROR);
   DPRINTF("copy: %s at %lu\n", why, (unsigned long)s_copy_done);
   s_copy_done = 0;
@@ -268,7 +259,7 @@ void md_sd_copy(uint32_t offset, uint32_t size, unsigned pak,
    * copy finished */
   if (s_copy_done && pak == s_copy_pak && offset + len <= s_copy_done) return;
   if (offset == 0) {
-    md_sd_copy_reset();
+    copy_reset();
     md_sd_close();
     if (!s_sd) {
       copy_fail("no SD card");
@@ -332,10 +323,7 @@ void md_sd_copy(uint32_t offset, uint32_t size, unsigned pak,
     return;
   }
   p->ok = true;
-  /* the packs made from the copy it replaced go (md_sd_cache_stamp) */
-  f_unlink(STAMP);
-  s_stamped = false;
-  md_main_result("Quake Accelerator: copied");
+  md_main_result(MD_NAME ": copied");
   copy_publish(MD_CS_DONE);
   DPRINTF("copy: %s, %lu bytes\n", path, (unsigned long)size);
 }
@@ -380,8 +368,7 @@ bool md_sd_read(unsigned pak, uint32_t pos, void *dst, uint32_t len) {
 
 bool md_sd_tmp_open(void) {
   md_sd_tmp_close();
-  f_mkdir(FOLDER);
-  f_mkdir(CACHE);
+  make_folders(MAKE_TMP);
   s_tmp = file_open(MAKE_TMP, FA_READ | FA_WRITE | FA_CREATE_ALWAYS);
   s_tmp_end = 0;
   return s_tmp != NULL;
@@ -410,21 +397,22 @@ void md_sd_tmp_close(void) {
 /* The packs made before                                                */
 /* ------------------------------------------------------------------ */
 
-void md_sd_cache_stamp(const char *firmware) {
-  char buf[48];
+void md_sd_cache_stamp(uint32_t stamp) {
+  char want[12], buf[12];
   UINT n = 0;
-  if (!s_sd || s_stamped) return;
-  s_stamped = true;
+  if (!s_sd || stamp == s_stamp) return;
+  s_stamp = stamp;
+  snprintf(want, sizeof(want), "%08lX", (unsigned long)stamp);
   FIL *f = file_open(STAMP, FA_READ);
   if (f) {
     if (f_read(f, buf, sizeof(buf) - 1, &n) != FR_OK) n = 0;
     file_close(&f);
   }
   buf[n] = 0;
-  if (!strcmp(buf, firmware)) return;
+  if (!strcmp(buf, want)) return;
 
-  /* another firmware's packs, which this one can't use, or packs of paks
-   * copied since */
+  /* packs another firmware made, which this one can't use, or packs of
+   * paks copied since */
   DIR *d = malloc(sizeof(*d));
   FILINFO *fi = malloc(sizeof(*fi));
   if (d && fi && f_opendir(d, CACHE) == FR_OK) {
@@ -438,23 +426,17 @@ void md_sd_cache_stamp(const char *firmware) {
   }
   free(d);
   free(fi);
-  f_mkdir(FOLDER);
-  f_mkdir(CACHE);
+  make_folders(STAMP);
   f = file_open(STAMP, FA_WRITE | FA_CREATE_ALWAYS);
   if (f) {
-    f_write(f, firmware, (UINT)strlen(firmware), &n);
+    f_write(f, want, (UINT)strlen(want), &n);
     file_close(&f);
   }
-  DPRINTF("cache: made by %s\n", firmware);
+  DPRINTF("cache: stamp %s\n", want);
 }
 
 static void cache_path(char *buf, size_t size, uint32_t id) {
   snprintf(buf, size, CACHE "/%08lX.PAK", (unsigned long)id);
-}
-
-static md_progress_t s_progress;
-static void erase_progress(uint32_t done, uint32_t size) {
-  if (s_progress) s_progress(MD_PS_ERASING, done, size);
 }
 
 bool md_sd_pack_load(uint32_t id, uint32_t check, md_progress_t progress) {
@@ -467,11 +449,7 @@ bool md_sd_pack_load(uint32_t id, uint32_t check, md_progress_t progress) {
   bool ok = file_read(f, 0, &h, sizeof(h)) && h.magic == MD_PACK_MAGIC &&
             h.version == MD_PACK_VERSION && h.id == id && h.check == check &&
             h.size == f_size(f) && h.size <= md_pack_max();
-  if (ok) {
-    s_progress = progress;
-    ok = md_pack_begin(h.size, erase_progress);
-    s_progress = NULL;
-  }
+  if (ok) ok = md_pack_begin(h.size, progress);
   if (ok) {
     uint8_t *buf = scratch();
     uint32_t at = 0;
@@ -499,8 +477,7 @@ void md_sd_pack_save(md_progress_t progress) {
   const md_pack_header_t *h = (const md_pack_header_t *)md_pack_base();
   const uint32_t id = md_pack_id();
   if (!s_sd || !id) return;
-  f_mkdir(FOLDER);
-  f_mkdir(CACHE);
+  make_folders(SAVE_TMP);
   FIL *f = file_open(SAVE_TMP, FA_WRITE | FA_CREATE_ALWAYS);
   if (!f) return;
   uint8_t *buf = scratch();

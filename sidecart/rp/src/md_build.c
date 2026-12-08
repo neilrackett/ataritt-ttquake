@@ -7,12 +7,19 @@
  *              TT's paks on its card (see md_build.h, and
  *              quake_md_protocol.h for the pack), byte for byte as
  *              TTQuake's sc_pack_tt.c made it on the TT until firmware
- *              v0.1.0-beta.2.
+ *              v0.1.0-beta.2. The Pk_ names below are its functions'
+ *              (git show 7021330:src/sc_pack_tt.c).
  *
  * The TT sends the level's files, each a place in a pak: the BSPs (the
  * world, and the b_*.bsp of the boxes), the alias models and sprites of
- * its model list, and gfx/colormap.lmp. What goes in the pack, and what
- * it gives up to fit the flash, is as sc_pack_tt.c's comment says.
+ * its model list, and gfx/colormap.lmp. What goes in: the BSPs without
+ * the hulls, the visibility or the edges, each face a list of its
+ * corners; the light; the textures' mips 1 to 3, the sky's and the
+ * water's mip 0; the alias models' triangles and skins at half size, but
+ * not their frames, which the TT sends as each entity's pose; the
+ * sprites. If that is more than the flash holds, the light goes to 4 bits
+ * a sample, then the textures least seen lose mip 1, then the skins go to
+ * a quarter.
  *
  * The cartridge has neither the TT's memory nor its loaded models, so the
  * pack is made in two passes over the files:
@@ -106,7 +113,6 @@ enum {
 #define ANIM_CYCLE 2
 #define MAX_FACE_EDGES 255 /* the pack's numverts is a byte */
 #define MAX_LBM_HEIGHT 480
-#define MAXALIASVERTS 2048
 
 #define SURF_PLANEBACK 2
 #define SURF_DRAWSKY 4
@@ -231,7 +237,7 @@ static void fail(const char *fmt, ...) {
   va_start(ap, fmt);
   vsnprintf(s_why, sizeof(s_why), fmt, ap);
   va_end(ap);
-  s_err = MD_ERR_LEVEL;
+  if (!s_err) s_err = MD_ERR_LEVEL; /* or what the caller set */
   longjmp(s_jmp, 1);
 }
 
@@ -324,11 +330,7 @@ static inline uint8_t *split_at(const split_t *s, uint32_t i) {
 #define WINDOW 4096
 #define WORKFILE 0xFFu
 
-static inline uint32_t rd32(const uint8_t *p) {
-  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
-         ((uint32_t)p[3] << 24);
-}
-static inline int32_t rd32s(const uint8_t *p) { return (int32_t)rd32(p); }
+static inline int32_t rd32s(const uint8_t *p) { return (int32_t)md_le32(p); }
 static inline uint16_t rd16(const uint8_t *p) {
   return (uint16_t)(p[0] | (p[1] << 8));
 }
@@ -338,7 +340,7 @@ static inline float rdf(const uint8_t *p) {
     uint32_t u;
     float f;
   } v;
-  v.u = rd32(p);
+  v.u = md_le32(p);
   return v.f;
 }
 
@@ -364,16 +366,28 @@ static bool load(unsigned pak, uint32_t pos, void *dst, uint32_t len) {
                          : md_sd_read(pak, pos, dst, len);
 }
 
-/* n bytes at ofs, n no more than the window */
-static const uint8_t *rd(rd_t *r, uint32_t ofs, uint32_t n) {
+/* n bytes at ofs, n no more than the window; if they aren't in it, the
+ * window from ofs, as much as `fill` of it */
+static const uint8_t *rd_fill(rd_t *r, uint32_t ofs, uint32_t n,
+                              uint32_t fill) {
   if (n > WINDOW || ofs > r->len || n > r->len - ofs) damaged();
   if (ofs < r->at || ofs + n > r->at + r->n) {
     r->at = ofs;
-    r->n = r->len - ofs < WINDOW ? r->len - ofs : WINDOW;
+    r->n = r->len - ofs < fill ? r->len - ofs : fill;
     if (!load(r->pak, r->base + ofs, r->buf, r->n))
       fail("couldn't read its SD card");
   }
   return r->buf + (ofs - r->at);
+}
+
+/* for reads in order: a window at a time */
+static const uint8_t *rd(rd_t *r, uint32_t ofs, uint32_t n) {
+  return rd_fill(r, ofs, n, WINDOW);
+}
+
+/* for a read far from the next: only its bytes */
+static const uint8_t *rd_one(rd_t *r, uint32_t ofs, uint32_t n) {
+  return rd_fill(r, ofs, n, n);
 }
 
 /* n bytes at ofs, straight into dst */
@@ -382,7 +396,16 @@ static void rd_into(const rd_t *r, uint32_t ofs, void *dst, uint32_t n) {
   if (!load(r->pak, r->base + ofs, dst, n)) fail("couldn't read its SD card");
 }
 
-static uint32_t rd_u32(rd_t *r, uint32_t ofs) { return rd32(rd(r, ofs, 4)); }
+static uint32_t rd_u32(rd_t *r, uint32_t ofs) { return md_le32(rd(r, ofs, 4)); }
+
+/* count records of size bytes, a BSP's lump, into the arena and window */
+static void split_load(split_t *s, const bsp_t *b, int lump, uint32_t count,
+                       uint32_t size) {
+  const rd_t r = {b->pak, b->base + b->lofs[lump], b->llen[lump], NULL, 0, 0};
+  split_take(s, count, size);
+  rd_into(&r, 0, s->a, s->na * size);
+  if (s->b) rd_into(&r, s->na * size, s->b, (count - s->na) * size);
+}
 
 /* the working file, written a window at a time */
 typedef struct {
@@ -457,7 +480,7 @@ static float length3(const float *v) {
 static int sign_bits(const uint8_t *normal) {
   int bits = 0;
   for (int j = 0; j < 3; j++) {
-    const uint32_t u = rd32(normal + 4 * j);
+    const uint32_t u = md_le32(normal + 4 * j);
     if ((u & 0x80000000u) && (u & 0x7FFFFFFFu)) bits |= 1 << j;
   }
   return bits;
@@ -480,10 +503,10 @@ static void bsp_header(unsigned i) {
   req_file(req_bsp(i), &b->pak, &b->base, &b->len);
   if (b->len < BSP_HEADER || !md_sd_read(b->pak, b->base, h, BSP_HEADER))
     damaged();
-  if (rd32(h) != BSPVERSION) fail("%s isn't a BSP of version 29", s_what);
+  if (md_le32(h) != BSPVERSION) fail("%s isn't a BSP of version 29", s_what);
   for (int l = 0; l < HEADER_LUMPS; l++) {
-    b->lofs[l] = rd32(h + 4 + l * 8);
-    b->llen[l] = rd32(h + 8 + l * 8);
+    b->lofs[l] = md_le32(h + 4 + l * 8);
+    b->llen[l] = md_le32(h + 8 + l * 8);
     if (b->lofs[l] > b->len || b->llen[l] > b->len - b->lofs[l]) damaged();
   }
   b->numplanes = lump_count(b, LUMP_PLANES, DPLANE);
@@ -502,7 +525,7 @@ static void bsp_header(unsigned i) {
     if (b->llen[LUMP_TEXTURES] < 4 ||
         !md_sd_read(b->pak, b->base + b->lofs[LUMP_TEXTURES], n, 4))
       damaged();
-    b->numtextures = rd32(n);
+    b->numtextures = md_le32(n);
     if (b->numtextures > (b->llen[LUMP_TEXTURES] - 4) / 4) damaged();
   }
   if (!b->numnodes || !b->numsubmodels || !b->numfileleafs) damaged();
@@ -531,7 +554,7 @@ static void bsp_textures(unsigned i) {
         (uint32_t)ofs > b->llen[LUMP_TEXTURES] - DMIPTEX ||
         !md_sd_read(b->pak, l + (uint32_t)ofs, mt, DMIPTEX))
       damaged();
-    const uint32_t w = rd32(mt + 16), h = rd32(mt + 20);
+    const uint32_t w = md_le32(mt + 16), h = md_le32(mt + 20);
     if ((w & 15) || (h & 15) || !w || !h || w > 4096 || h > 4096)
       fail("%s has a texture that isn't 16 aligned", s_what);
     tx->w = (uint16_t)w;
@@ -559,10 +582,10 @@ static void bsp_tree(unsigned i) {
   what_bsp(i);
   rd_open(&r, b->pak, b->base, b->len);
 
-  uint32_t n = rd32(rd(&r, b->lofs[LUMP_MODELS] + 52, 4)) + 1; /* visleafs */
+  uint32_t n = md_le32(rd(&r, b->lofs[LUMP_MODELS] + 52, 4)) + 1; /* visleafs */
   for (uint32_t k = 0; k < b->numnodes; k++) {
     const uint8_t *p = rd(&r, b->lofs[LUMP_NODES] + k * DNODE, DNODE);
-    if (rd32(p) >= b->numplanes) damaged();
+    if (md_le32(p) >= b->numplanes) damaged();
     for (int j = 0; j < 2; j++) {
       const int c = rd16s(p + 4 + 2 * j);
       if (c >= 0) {
@@ -585,12 +608,21 @@ static void bsp_tree(unsigned i) {
   }
   for (uint32_t k = 0; k < b->numsubmodels; k++) {
     const uint8_t *p = rd(&r, b->lofs[LUMP_MODELS] + k * DMODEL, DMODEL);
-    if (rd32(p + 36) >= b->numnodes || rd32(p + 56) > b->numfaces ||
-        rd32(p + 60) > b->numfaces - rd32(p + 56))
+    if (md_le32(p + 36) >= b->numnodes || md_le32(p + 56) > b->numfaces ||
+        md_le32(p + 60) > b->numfaces - md_le32(p + 56))
       damaged();
   }
   s_a.used = ma;
   s_w.used = mw;
+}
+
+/* A face's light: its styles (0 for none), and the samples of each. */
+static int face_light(const rface_t *f, int *styles) {
+  int k = 0;
+  if (f->light >= 0 && !(f->flags & (SURF_DRAWSKY | SURF_DRAWTURB)))
+    while (k < MAXLIGHTMAPS && f->styles[k] != 255) k++;
+  *styles = k;
+  return ((f->extents[0] >> 4) + 1) * ((f->extents[1] >> 4) + 1);
 }
 
 /* Each face's corners, from its edges, to the working file. */
@@ -606,13 +638,7 @@ static void bsp_corners(unsigned i) {
   rd_open(&rs, b->pak, b->base + b->lofs[LUMP_SURFEDGES],
           b->llen[LUMP_SURFEDGES]);
   wr_open(&w);
-  split_take(&e, b->numedges, DEDGE);
-  {
-    const rd_t re = {b->pak, b->base + b->lofs[LUMP_EDGES],
-                     b->llen[LUMP_EDGES], NULL, 0, 0};
-    rd_into(&re, 0, e.a, e.na * DEDGE);
-    if (e.b) rd_into(&re, e.na * DEDGE, e.b, (b->numedges - e.na) * DEDGE);
-  }
+  split_load(&e, b, LUMP_EDGES, b->numedges, DEDGE);
 
   b->tcorners = s_tmpend;
   b->numcorners = 0;
@@ -673,7 +699,7 @@ static void bsp_faces(unsigned i) {
     if (tx->kind == TX_NONE) continue; /* r_notexture_mip, flags 0 */
     ti[t].kind = tx->kind;
     ti[t].tex = (uint16_t)(b->firsttex + (uint32_t)miptex);
-    ti[t].special = (uint8_t)(rd32(in + 36) & TEX_SPECIAL);
+    ti[t].special = (uint8_t)(md_le32(in + 36) & TEX_SPECIAL);
   }
 
   rd_open(&rf, b->pak, b->base + b->lofs[LUMP_FACES], b->llen[LUMP_FACES]);
@@ -681,13 +707,7 @@ static void bsp_faces(unsigned i) {
   wr_open(&w);
 
   /* the vertices, which must be within a short's reach in eighths */
-  split_take(&v, b->numverts, DVERTEX);
-  {
-    const rd_t rv = {b->pak, b->base + b->lofs[LUMP_VERTEXES],
-                     b->llen[LUMP_VERTEXES], NULL, 0, 0};
-    rd_into(&rv, 0, v.a, v.na * DVERTEX);
-    if (v.b) rd_into(&rv, v.na * DVERTEX, v.b, (b->numverts - v.na) * DVERTEX);
-  }
+  split_load(&v, b, LUMP_VERTEXES, b->numverts, DVERTEX);
   for (uint32_t k = 0; k < b->numverts; k++) {
     const uint8_t *p = split_at(&v, k);
     for (int j = 0; j < 3; j++) {
@@ -711,7 +731,7 @@ static void bsp_faces(unsigned i) {
     o.light = b->llen[LUMP_LIGHTING] ? rd32s(in + 16) : -1;
     o.pad = 0;
 
-    /* Mod_TexExtents */
+    /* CalcSurfaceExtents */
     const tinfo_t *t = &ti[o.texinfo];
     double mins[2] = {999999, 999999}, maxs[2] = {-99999, -99999};
     const uint8_t *c = rd(&rc, at * 2, (uint32_t)k * 2);
@@ -745,14 +765,10 @@ static void bsp_faces(unsigned i) {
     }
 
     /* Pk_FaceLight, both ways */
-    if (o.light >= 0 && !(o.flags & (SURF_DRAWSKY | SURF_DRAWTURB))) {
-      int styles = 0;
-      while (styles < MAXLIGHTMAPS && o.styles[styles] != 255) styles++;
-      const unsigned n =
-          (unsigned)(((o.extents[0] >> 4) + 1) * ((o.extents[1] >> 4) + 1));
-      b->light8 += (uint32_t)styles * md_light_bytes(n, 0);
-      b->light4 += (uint32_t)styles * md_light_bytes(n, 1);
-    }
+    int styles;
+    const unsigned n = (unsigned)face_light(&o, &styles);
+    b->light8 += (uint32_t)styles * md_light_bytes(n, 0);
+    b->light4 += (uint32_t)styles * md_light_bytes(n, 1);
 
     /* Pk_Drops: the area of the faces each texture covers */
     if (t->kind == TX_WALL && s_tex[t->tex].cand)
@@ -775,12 +791,12 @@ static void bsp_faces(unsigned i) {
  * that group (or single skin) has */
 static uint32_t skin_next(rd_t *r, uint32_t *pos, uint32_t size,
                           unsigned *count) {
-  const uint32_t type = rd_u32(r, *pos);
+  const uint32_t type = md_le32(rd_one(r, *pos, 4));
   *pos += 4;
   if (!type) {
     *count = 1;
   } else {
-    *count = rd_u32(r, *pos);
+    *count = md_le32(rd_one(r, *pos, 4));
     if (*count > 1024) damaged();
     *pos += 4 + 4 * *count;
   }
@@ -815,7 +831,7 @@ static uint32_t spr_next(rd_t *r, sprwalk_t *s) {
   s->group--;
   const uint32_t at = s->pos;
   const uint8_t *h = rd(r, at, DSPRFRAME);
-  const uint32_t w = rd32(h + 8), hgt = rd32(h + 12);
+  const uint32_t w = md_le32(h + 8), hgt = md_le32(h + 12);
   if (w > 4096 || hgt > 4096) damaged();
   s->pos = at + DSPRFRAME + w * hgt;
   if (s->pos > r->len) damaged();
@@ -841,11 +857,11 @@ static void model_read(unsigned i) {
     case MD_MOD_ALIAS: {
       req_file(q + MD_LM_FILE, &m->pak, &m->base, &m->len);
       rd_open(&r, m->pak, m->base, m->len);
-      const uint8_t *h = rd(&r, 0, DMDL);
-      if (memcmp(h, "IDPO", 4) || rd32(h + 4) != 6) damaged();
-      const uint32_t numskins = rd32(h + 48), w = rd32(h + 52),
-                     hgt = rd32(h + 56), numverts = rd32(h + 60),
-                     numtris = rd32(h + 64);
+      const uint8_t *h = rd_one(&r, 0, DMDL);
+      if (memcmp(h, "IDPO", 4) || md_le32(h + 4) != 6) damaged();
+      const uint32_t numskins = md_le32(h + 48), w = md_le32(h + 52),
+                     hgt = md_le32(h + 56), numverts = md_le32(h + 60),
+                     numtris = md_le32(h + 64);
       if (numskins < 1 || numskins > 1024 || (w & 3) || !w || w > 4096 ||
           !hgt || hgt > MAX_LBM_HEIGHT || numverts < 1 ||
           numverts > MD_MAX_ALIAS_VERTS || numtris < 1 || numtris > 4096)
@@ -872,13 +888,13 @@ static void model_read(unsigned i) {
       req_file(q + MD_LM_FILE, &m->pak, &m->base, &m->len);
       rd_open(&r, m->pak, m->base, m->len);
       const uint8_t *h = rd(&r, 0, DSPRITE);
-      if (memcmp(h, "IDSP", 4) || rd32(h + 4) != 1) damaged();
-      sprwalk_t s = {DSPRITE, rd32(h + 24), 0};
+      if (memcmp(h, "IDSP", 4) || md_le32(h + 4) != 1) damaged();
+      sprwalk_t s = {DSPRITE, md_le32(h + 24), 0};
       uint32_t n = 0, at;
       if (s.top > 1024) damaged();
       while ((at = spr_next(&r, &s)) != 0) {
         const uint8_t *f = rd(&r, at, DSPRFRAME);
-        m->pix += (rd32(f + 8) * rd32(f + 12) + 3u) & ~3u;
+        m->pix += (md_le32(f + 8) * md_le32(f + 12) + 3u) & ~3u;
         n++;
       }
       if (n > 65535) damaged();
@@ -1091,7 +1107,7 @@ static void make_bsp(unsigned i) {
     for (uint32_t k = 0; k < b->numplanes; k++) {
       const uint8_t *p = rd(&r, b->lofs[LUMP_PLANES] + k * DPLANE, DPLANE);
       out(p, 16); /* the normal and dist, as they are */
-      out8(rd32(p + 16));
+      out8(md_le32(p + 16));
       out8((unsigned)sign_bits(p));
       out16(0);
     }
@@ -1118,7 +1134,7 @@ static void make_bsp(unsigned i) {
       out16(0);
       out16(parent[k]);
       out_box(p + 8);
-      out16((int)rd32(p));
+      out16((int)md_le32(p));
       out16(rd16s(p + 4));
       out16(rd16s(p + 6));
       out16(rd16(p + 20));
@@ -1133,7 +1149,7 @@ static void make_bsp(unsigned i) {
     for (uint32_t k = 0; k < b->numleafs; k++) {
       const uint8_t *p = rd(&r, b->lofs[LUMP_LEAFS] + k * DLEAF, DLEAF);
       const uint16_t nmarks = rd16(p + 22);
-      out16((int)rd32(p));
+      out16((int)md_le32(p));
       out16(parent[b->numnodes + k]);
       out_box(p + 8);
       out16(nmarks ? rd16(p + 20) : 0);
@@ -1162,15 +1178,9 @@ static void make_bsp(unsigned i) {
     for (uint32_t k = 0; k < b->numfaces; k++) {
       rface_t f;
       memcpy(&f, rd(&rf, k * sizeof(f), sizeof(f)), sizeof(f));
-      uint32_t n = 0;
-      if (f.light >= 0 && !(f.flags & (SURF_DRAWSKY | SURF_DRAWTURB))) {
-        int styles = 0;
-        while (styles < MAXLIGHTMAPS && f.styles[styles] != 255) styles++;
-        n = (uint32_t)styles *
-            md_light_bytes((unsigned)(((f.extents[0] >> 4) + 1) *
-                                      ((f.extents[1] >> 4) + 1)),
-                           s_light4);
-      }
+      int styles;
+      const unsigned samples = (unsigned)face_light(&f, &styles);
+      const uint32_t n = (uint32_t)styles * md_light_bytes(samples, s_light4);
       out16(f.plane);
       out8(f.flags);
       out8(f.numedges);
@@ -1215,11 +1225,11 @@ static void make_bsp(unsigned i) {
       const float len = (float)(((double)len1 + len2) / 2);
       outf(len < 0.32 ? 4.0f : len < 0.49 ? 3.0f : len < 0.99 ? 2.0f : 1.0f);
       /* its texture, or r_notexture_mip's, after the rest */
-      const uint32_t miptex = rd32(p + 32);
+      const uint32_t miptex = md_le32(p + 32);
       if (b->numtextures &&
           s_tex[b->firsttex + miptex].kind != TX_NONE) {
         out16((int)miptex);
-        out16((int)rd32(p + 36));
+        out16((int)md_le32(p + 36));
       } else {
         out16((int)b->numtextures);
         out16(0);
@@ -1240,10 +1250,11 @@ static void make_bsp(unsigned i) {
         t->next = t->alt = -1;
         if (s_tex[b->firsttex + k].kind == TX_NONE) continue;
         t->present = true;
-        t->pos = l + (uint32_t)rd32(rd(&r, l + 4 + k * 4, 4));
-        const uint8_t *mt = rd(&r, t->pos, DMIPTEX);
+        t->pos = l + md_le32(rd_one(&r, l + 4 + k * 4, 4));
+        const uint8_t *mt = rd_one(&r, t->pos, DMIPTEX);
         memcpy(t->name, mt, sizeof(t->name));
-        for (int m = 0; m < MIPLEVELS; m++) t->ofs[m] = rd32(mt + 24 + 4 * m);
+        for (int m = 0; m < MIPLEVELS; m++)
+          t->ofs[m] = md_le32(mt + 24 + 4 * m);
       }
       tex_sequence(wt, (int)b->numtextures);
     }
@@ -1311,11 +1322,9 @@ static void make_bsp(unsigned i) {
     for (uint32_t k = 0; k < b->numfaces; k++) {
       rface_t f;
       memcpy(&f, rd(&rf, k * sizeof(f), sizeof(f)), sizeof(f));
-      if (f.light < 0 || (f.flags & (SURF_DRAWSKY | SURF_DRAWTURB))) continue;
-      int styles = 0;
-      while (styles < MAXLIGHTMAPS && f.styles[styles] != 255) styles++;
+      int styles;
+      const int n = face_light(&f, &styles);
       if (!styles) continue;
-      const int n = ((f.extents[0] >> 4) + 1) * ((f.extents[1] >> 4) + 1);
       const uint8_t *light = rd(&r, b->lofs[LUMP_LIGHTING] + (uint32_t)f.light,
                                 (uint32_t)(styles * n));
       for (int s = 0; s < styles; s++) {
@@ -1370,9 +1379,9 @@ static void make_bsp(unsigned i) {
         corner[j] = a > c ? a : c;
       }
       outf(length3(corner));
-      out32(rd32(p + 36)); /* headnode[0] */
-      out32(rd32(p + 56)); /* firstface */
-      out32(rd32(p + 60)); /* numfaces */
+      out32(md_le32(p + 36)); /* headnode[0] */
+      out32(md_le32(p + 56)); /* firstface */
+      out32(md_le32(p + 60)); /* numfaces */
     }
 
   s_a.used = ma;
@@ -1426,38 +1435,11 @@ static void make_skin(const model_t *m, uint32_t ofs) {
   const int bg = skin_background(src, w, h, count);
   for (unsigned y = 0; y < sh; y++) {
     const uint8_t *p = src + (y << s_skinshift) * w;
-    if (s_skinshift == 1) {
-      /* half size, as Pk_SkinTexel, in line */
-      const uint8_t *q = p + w;
-      const uint8_t *above = y ? p - w : NULL;
-      const uint8_t *below = 2 * y + 2 < h ? q + w : NULL;
-      for (unsigned x = 0; x < sw; x++, p += 2, q += 2) {
-        int t = p[0];
-        if (t == bg) {
-          if (p[1] != bg)
-            t = p[1];
-          else if (q[0] != bg)
-            t = q[0];
-          else if (q[1] != bg)
-            t = q[1];
-          else if (2 * x + 2 < w && p[2] != bg)
-            t = p[2];
-          else if (below && below[2 * x] != bg)
-            t = below[2 * x];
-          else if (x && p[-1] != bg)
-            t = p[-1];
-          else if (above && above[2 * x] != bg)
-            t = above[2 * x];
-        }
-        row[x] = (uint8_t)t;
-      }
-    } else {
-      for (unsigned x = 0; x < sw; x++, p += 1u << s_skinshift)
-        row[x] = (uint8_t)(*p != bg ? *p
-                                     : skin_texel(src, w, h, x << s_skinshift,
-                                                  y << s_skinshift,
-                                                  1u << s_skinshift, bg));
-    }
+    for (unsigned x = 0; x < sw; x++, p += 1u << s_skinshift)
+      row[x] = (uint8_t)(*p != bg ? *p
+                                   : skin_texel(src, w, h, x << s_skinshift,
+                                                y << s_skinshift,
+                                                1u << s_skinshift, bg));
     out(row, sw);
   }
   pad();
@@ -1480,7 +1462,7 @@ static void make_alias(unsigned i) {
                  skinofs = (triofs + m->numtris * 6u + 3u) & ~3u;
   if (s_pass == PASS_WRITE) rd_open(&r, m->pak, m->base, m->len);
   if (!skip(skinofs - base)) {
-    const uint8_t *h = rd(&r, 0, DMDL);
+    const uint8_t *h = rd_one(&r, 0, DMDL);
     out(h + 8, 24); /* scale and scale_origin */
     /* mdl_t's size, as Mod_LoadAliasModel scales it, to the nearest */
     const float size = (float)((double)rdf(h + 80) * (1.0 / 11.0));
@@ -1495,18 +1477,18 @@ static void make_alias(unsigned i) {
     out32(skinofs);
     for (unsigned k = 0; k < m->numverts; k++) {
       const uint8_t *p = rd(&r, m->stofs + k * DSTVERT, DSTVERT);
-      const int s = (int16_t)rd32(p + 4), t = (int16_t)rd32(p + 8);
-      out16((s >> s_skinshift) | (rd32(p) ? MD_STV_ONSEAM : 0));
+      const int s = (int16_t)md_le32(p + 4), t = (int16_t)md_le32(p + 8);
+      out16((s >> s_skinshift) | (md_le32(p) ? MD_STV_ONSEAM : 0));
       out16(t >> s_skinshift);
     }
     const uint32_t tris = m->stofs + m->numverts * DSTVERT;
     for (unsigned k = 0; k < m->numtris; k++) {
       const uint8_t *p = rd(&r, tris + k * DTRI, DTRI);
       for (int j = 0; j < 3; j++)
-        if (rd32(p + 4 + 4 * j) >= m->numverts) damaged();
-      out16((int)(rd32(p + 4) | (rd32(p) ? MD_TRI_FRONT : 0)));
-      out16((int)rd32(p + 8));
-      out16((int)rd32(p + 12));
+        if (md_le32(p + 4 + 4 * j) >= m->numverts) damaged();
+      out16((int)(md_le32(p + 4) | (md_le32(p) ? MD_TRI_FRONT : 0)));
+      out16((int)md_le32(p + 8));
+      out16((int)md_le32(p + 12));
     }
     pad();
   }
@@ -1540,11 +1522,11 @@ static void make_sprite(unsigned i) {
   }
   rd_open(&r, m->pak, m->base, m->len);
   const uint8_t *h = rd(&r, 0, DSPRITE);
-  const uint32_t numframes = rd32(h + 24);
-  out16((int)rd32(h + 8));  /* type */
+  const uint32_t numframes = md_le32(h + 24);
+  out16((int)md_le32(h + 8));  /* type */
   out16(m->n);
-  out16((int)rd32(h + 16)); /* maxwidth */
-  out16((int)rd32(h + 20)); /* maxheight */
+  out16((int)md_le32(h + 16)); /* maxwidth */
+  out16((int)md_le32(h + 20)); /* maxheight */
   out(h + 28, 4);           /* beamlength */
   out32(s_pos + 4);
   uint32_t dpos = s_pos + m->n * 24u;
@@ -1569,7 +1551,7 @@ static void make_sprite(unsigned i) {
     const uint32_t at = spr_next(&r, &s);
     if (!at) damaged();
     const uint8_t *f = rd(&r, at, DSPRFRAME);
-    copy(&r, at + DSPRFRAME, rd32(f + 8) * rd32(f + 12));
+    copy(&r, at + DSPRFRAME, md_le32(f + 8) * md_le32(f + 12));
     pad();
   }
   s_w.used = mw;
@@ -1709,10 +1691,11 @@ static void hash(md_sum_t *s, uint32_t *fnv, const void *p, uint32_t n) {
   for (uint32_t i = 0; i < n; i++) *fnv = (*fnv ^ b[i]) * 16777619u;
 }
 
-/* the pack's id and check, from all it is made from */
-static void key(const uint16_t *req, uint32_t words) {
+/* the pack's id and check, from all it is made from; and the card's
+ * stamp (md_sd_cache_stamp), from all but the request */
+static uint32_t key(const uint16_t *req, uint32_t words) {
   md_sum_t s = {0, 0};
-  uint32_t fnv = 2166136261u;
+  uint32_t fnv = 2166136261u, pak[4];
   struct {
     uint32_t version, max;
     char firmware[48];
@@ -1722,10 +1705,13 @@ static void key(const uint16_t *req, uint32_t words) {
   k.max = md_pack_max();
   strncpy(k.firmware, RELEASE_VERSION, sizeof(k.firmware) - 1);
   hash(&s, &fnv, &k, sizeof(k));
-  md_sd_paks_key(&s, &fnv);
+  for (unsigned i = 0; md_sd_pak_ident(i, pak); i++)
+    hash(&s, &fnv, pak, sizeof(pak));
+  const uint32_t stamp = fnv | 1u;
   hash(&s, &fnv, req, words * 2);
   s_id = md_sum_value(&s) | 1u;
   s_check = fnv;
+  return stamp;
 }
 
 /* what the pack in flash is, and how it came there, for the TT's console */
@@ -1743,11 +1729,11 @@ static void say(const char *how) {
   if (h->flags & MD_PKF_QUARTER)
     n += snprintf(text + n, sizeof(text) - (size_t)n, ", quarter skins");
   snprintf(text + n, sizeof(text) - (size_t)n, ", %s", how);
-  md_main_result(text);
+  md_main_result("%s", text);
 }
 
-static void erase_progress(uint32_t done, uint32_t size) {
-  show(MD_PS_ERASING, bar_at(64, 96, done, size));
+static void erase_progress(unsigned step, uint32_t done, uint32_t size) {
+  show(step, bar_at(64, 96, done, size));
 }
 
 static void card_progress(unsigned step, uint32_t done, uint32_t total) {
@@ -1778,8 +1764,8 @@ static void build(void) {
   uint8_t *w = md_main_window(&wsize);
   s_a.base = md_arena(&s_a.size);
   s_a.used = 0;
-  s_w.base = w + 4096; /* after the request */
-  s_w.size = wsize - 4096;
+  s_w.base = w + MD_REQUEST_BYTES;
+  s_w.size = wsize - MD_REQUEST_BYTES;
   s_w.used = 0;
   s_what = "the level";
 
@@ -1827,9 +1813,8 @@ static void build(void) {
   }
   if (tier == 4) {
     s_err = MD_ERR_PACK_SIZE;
-    snprintf(s_why, sizeof(s_why), "the level needs %lu KB of flash, of %lu",
-             (unsigned long)(s_pos >> 10), (unsigned long)(max >> 10));
-    longjmp(s_jmp, 1);
+    fail("the level needs %lu KB of flash, of %lu",
+         (unsigned long)(s_pos >> 10), (unsigned long)(max >> 10));
   }
   s_size = s_pos;
 
@@ -1841,12 +1826,8 @@ static void build(void) {
   s_pass = PASS_WRITE;
   make();
   if (s_pos != s_size) fail("the level came out the wrong size");
-  const uint16_t err = md_pack_end();
-  if (err) {
-    s_err = err;
-    snprintf(s_why, sizeof(s_why), "the level didn't go into its flash whole");
-    longjmp(s_jmp, 1);
-  }
+  s_err = md_pack_end();
+  if (s_err) fail("the level didn't go into its flash whole");
   const uint32_t t2 = time_us_32();
   DPRINTF("LEVEL %08lx: %lu bytes, read in %lu ms, packed in %lu ms\n",
           (unsigned long)s_id, (unsigned long)s_size,
@@ -1862,15 +1843,14 @@ uint16_t md_build_level(const uint16_t *req, uint32_t words) {
   if (!s_nummodels || s_nummodels > MD_MAX_PACK_MODELS || !s_numbsps ||
       s_numbsps > MD_MAX_BSPS ||
       words != MD_LEVEL_WORDS(s_numbsps, s_nummodels)) {
-    md_main_result("Quake Accelerator: the level's request makes no sense");
+    md_main_result(MD_NAME ": the level's request makes no sense");
     return MD_ERR_BAD_CMD;
   }
   if (!md_sd_paks_ok()) {
-    md_main_result("Quake Accelerator: the paks aren't on its card");
+    md_main_result(MD_NAME ": the paks aren't on its card");
     return MD_ERR_NO_PAK;
   }
-  key(req, words);
-  md_sd_cache_stamp(RELEASE_VERSION);
+  md_sd_cache_stamp(key(req, words));
 
   /* the flash holds it, or the card does */
   if (md_pack_id() == s_id && md_pack_check() == s_check) {
@@ -1885,13 +1865,11 @@ uint16_t md_build_level(const uint16_t *req, uint32_t words) {
   }
 
   if (setjmp(s_jmp)) {
-    char text[MD_RESULT_SIZE];
     md_sd_tmp_close();
     md_sd_close();
-    snprintf(text, sizeof(text), "Quake Accelerator: %s", s_why);
-    md_main_result(text);
+    md_main_result(MD_NAME ": %s", s_why);
     DPRINTF("LEVEL: %s\n", s_why);
-    return s_err ? s_err : MD_ERR_LEVEL;
+    return s_err;
   }
   build();
   md_sd_tmp_close();

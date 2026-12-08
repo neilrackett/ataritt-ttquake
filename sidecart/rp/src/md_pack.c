@@ -84,11 +84,8 @@ uint32_t md_pack_id(void) { return s_id; }
 uint32_t md_pack_check(void) { return s_check; }
 uint32_t md_pack_max(void) { return s_max; }
 void md_pack_forget(void) { s_id = 0; }
-uint32_t md_pack_done(void) { return s_done; }
-uint32_t md_pack_sum(void) { return md_sum_value(&s_sum); }
 
-bool md_pack_begin(uint32_t size,
-                   void (*progress)(uint32_t done, uint32_t size)) {
+bool md_pack_begin(uint32_t size, md_progress_t progress) {
   s_writing = false;
   if (size < MD_PACK_HEADER_BYTES || size > s_max) return false;
   /* The old pack goes: its header first, so a pack cut short by a
@@ -101,7 +98,7 @@ bool md_pack_begin(uint32_t size,
     if ((off & (BLOCK - 1u)) || step < BLOCK) step = SECTOR;
     flash_erase(flash_offset(off), step);
     off += step;
-    if (progress) progress(off < size ? off : size, size);
+    if (progress) progress(MD_PS_ERASING, off < size ? off : size, size);
   }
   s_size = size;
   s_done = 0;

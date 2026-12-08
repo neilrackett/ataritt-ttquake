@@ -134,7 +134,9 @@ game, not by Hatari's frames a second alone.
   planes' `signbits` (`Mod_LoadPlanes`) were wrong wherever the last test
   had been negative, and changed with what ran before. Test such a float's
   bits (`Q_FORDER`), and run `tools/fpcc.py` after a build: it lists each
-  `fbcc` after a call with no FPU instruction between, and lists none now.
+  `fbcc` with no FPU instruction before it, after a call or a function's
+  start, and lists none now. GCC does the same with a float it puts
+  together in d0 itself, as an inline byte swap does.
 - **The 256-byte caches.** A long C path misses the instruction cache all
   the way; `tools/funcstat.py` shows the misses. The inner loops are
   assembly, short, with their variables in registers: GCC kept span_p and
@@ -417,9 +419,9 @@ first.
 - **The card's cache.** A pack made goes to `/quake/cache/<id>.PAK`, and
   a level whose id and check match one there is loaded from it. The id
   hashes the firmware's version, the paks' sizes and directories, and the
-  request; `FIRMWARE.TXT` holds the version that made the packs, and
-  another empties the folder. A pak copied deletes `FIRMWARE.TXT`, so the
-  packs of the copy it replaced go too. `scinfo`'s result says `made`, `from its
+  request; `STAMP.TXT` holds the same hash without the request, and
+  another empties the folder, so a new firmware, or a pak copied, clears
+  the packs that can't be used. `scinfo`'s result says `made`, `from its
   card` or `in its flash already`.
 - **The paks' copy** (`SC_Start`, in `main`): in user mode, before the
   hunk is planned, through 16 KB of GEMDOS memory; each 2 KB command goes

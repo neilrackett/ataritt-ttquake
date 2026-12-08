@@ -83,9 +83,10 @@
 #define MD_READY_MAGIC 0x51    /* 'Q'                                   */
 
 /* Result text: the version after HELLO, or why something failed. Bytes
- * in ST order (read with move.b). */
+ * in ST order (read with move.b). A failure's begins with MD_NAME ": ". */
 #define MD_RESULT_OFFSET 0xF100
 #define MD_RESULT_SIZE 256
+#define MD_NAME "Quake Accelerator"
 
 #if (MD_CHUNKY_END > MD_TOKEN_OFFSET)
 #error "the view overlaps the protocol block"
@@ -547,6 +548,12 @@ static inline void md_put32(uint16_t *p, uint32_t v) {
 
 static inline uint32_t md_get32(const uint16_t *p) {
   return (uint32_t)p[0] | ((uint32_t)p[1] << 16);
+}
+
+/* 4 bytes of id's files, little-endian, from any address. */
+static inline uint32_t md_le32(const uint8_t *p) {
+  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+         ((uint32_t)p[3] << 24);
 }
 
 /* A float as its 32 bits, low word first. */

@@ -13,6 +13,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "md_pack.h"
 #include "quake_md_protocol.h"
 
 /* At start: whether the card is mounted. */
@@ -24,17 +25,15 @@ bool md_sd_ok(void);
  * same as the TT's. The result text names the first that isn't. */
 uint16_t md_sd_hello(const uint16_t *paks, uint32_t words, uint16_t *ok,
                      char *why, unsigned whysize);
-unsigned md_sd_numpaks(void);
 bool md_sd_paks_ok(void);
 
-/* The paks' identities, into a hash. */
-void md_sd_paks_key(md_sum_t *s, uint32_t *fnv);
+/* Pak i's identity, for the packs' keys: its files, size, directory's
+ * offset and directory's sum. False past the last. */
+bool md_sd_pak_ident(unsigned i, uint32_t ident[4]);
 
 /* PAK_WRITE: a chunk of the TT's pak; publishes MD_ST_COPY_*. */
 void md_sd_copy(uint32_t offset, uint32_t size, unsigned pak,
                 const uint16_t *words, uint32_t len);
-/* No copy under way (a new HELLO): a part copied goes. */
-void md_sd_copy_reset(void);
 
 /* len bytes at pos in pak; false if they can't be read. */
 bool md_sd_read(unsigned pak, uint32_t pos, void *dst, uint32_t len);
@@ -47,12 +46,9 @@ bool md_sd_tmp_write(const void *src, uint32_t len); /* at its end */
 bool md_sd_tmp_read(uint32_t pos, void *dst, uint32_t len);
 void md_sd_tmp_close(void);
 
-/* How far a long job has got: a step (MD_PS_*), done of total. */
-typedef void (*md_progress_t)(unsigned step, uint32_t done, uint32_t total);
-
-/* Once a start, and after a pak is copied: the packs on the card made by
- * another firmware, or from another copy of a pak, go. */
-void md_sd_cache_stamp(const char *firmware);
+/* The packs on the card go if they were made under another stamp: by
+ * another firmware, or from other paks (md_build.c's key). */
+void md_sd_cache_stamp(uint32_t stamp);
 
 /* The pack made before with this id and check, from the card into the
  * flash: true if it was there, and now is in the flash. */

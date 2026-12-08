@@ -368,7 +368,8 @@ and they changed with what had run before (`Mod_LoadPlanes`, `model.c`).
 `signbits` chooses the corners of a box to test against a slanted plane
 (`BoxOnPlaneSide`). Those tests, and the checks of the models' animation
 intervals, now test the float's bits. `tools/fpcc.py` looks for the
-pattern in a build.
+pattern in a build, and for a branch with no test before it at all, as
+GCC also makes after a byte swap of its own.
 
 ## Bugs of id's
 

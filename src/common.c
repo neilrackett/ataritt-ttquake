@@ -1227,6 +1227,7 @@ QUAKE FILESYSTEM
 int     com_filesize;
 #ifdef TTQUAKE
 int     com_filebase;	// TTQuake: where in its handle's file it starts (a pak's)
+static char	*com_filepak;	// and the pak's path, or NULL (COM_FilePlace)
 #endif
 
 
@@ -1439,6 +1440,7 @@ int COM_FindFile (char *filename, int *handle, FILE **file)
 					}
 #ifdef TTQUAKE
 					com_filebase = pak->files[i].filepos;
+					com_filepak = pak->filename;
 #endif
 					com_filesize = pak->files[i].filelen;
 					return com_filesize;
@@ -1484,6 +1486,7 @@ int COM_FindFile (char *filename, int *handle, FILE **file)
 			com_filesize = Sys_FileOpenRead (netpath, &i);
 #ifdef TTQUAKE
 			com_filebase = 0;
+			com_filepak = NULL;
 #endif
 			if (handle)
 				*handle = i;
@@ -1575,43 +1578,24 @@ void COM_ReadPart (int h, int base, int ofs, void *buf, int len)
 ============
 COM_FilePlace
 
-TTQuake: where COM_FindFile would find the file, for the SidecarT, which
-reads it from its own copy of the pak: the pak's path and the file's
-place in it, and its length; -1 if it isn't in a pak, or is found loose
-first
+TTQuake: where COM_FindFile finds the file, for the SidecarT, which reads
+it from its own copy of the pak: the pak's path and the file's place in
+it, and its length; -1 if it isn't in a pak, or is found loose first
 ============
 */
 int COM_FilePlace (char *filename, char **pakname, int *pos)
 {
-	searchpath_t	*search;
-	pack_t			*pak;
-	char			netpath[MAX_OSPATH];
-	int				i;
+	int		h, len;
 
-	for (search = com_searchpaths ; search ; search = search->next)
-	{
-		if (search->pack)
-		{
-			pak = search->pack;
-			for (i=0 ; i<pak->numfiles ; i++)
-				if (!strcmp (pak->files[i].name, filename))
-				{
-					*pakname = pak->filename;
-					*pos = pak->files[i].filepos;
-					return pak->files[i].filelen;
-				}
-		}
-		else
-		{
-			if (!static_registered &&
-					(strchr (filename, '/') || strchr (filename, '\\')))
-				continue;
-			sprintf (netpath, "%s/%s", search->filename, filename);
-			if (Sys_FileTime (netpath) != -1)
-				return -1;
-		}
-	}
-	return -1;
+	len = COM_OpenFile (filename, &h);
+	if (len < 0)
+		return -1;
+	COM_CloseFile (h);
+	if (!com_filepak)
+		return -1;
+	*pakname = com_filepak;
+	*pos = com_filebase;
+	return len;
 }
 #endif
 

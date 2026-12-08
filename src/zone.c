@@ -606,10 +606,6 @@ void Cache_Move ( cache_system_t *c)
 
 // we are clearing up space at the bottom, so only allocate it late
 	new = Cache_TryAlloc (c->size, true);
-#ifdef TTQUAKE
-	if (!new)
-		new = Cache_TryArena (c->size);
-#endif
 	if (new)
 	{
 //		Con_Printf ("cache_move ok\n");
@@ -719,7 +715,7 @@ cache_system_t *Cache_TryAlloc (int size, qboolean nobottom)
 	{
 		if (hunk_size - hunk_high_used - hunk_low_used < size)
 #ifdef TTQUAKE
-			return NULL;	// the arena may have room (Cache_Alloc)
+			return Cache_TryArena (size);	// the arena may have room
 #else
 			Sys_Error ("Cache_TryAlloc: %i is greater then free hunk", size);
 #endif
@@ -782,7 +778,11 @@ cache_system_t *Cache_TryAlloc (int size, qboolean nobottom)
 		return new;
 	}
 	
+#ifdef TTQUAKE
+	return Cache_TryArena (size);
+#else
 	return NULL;		// couldn't allocate
+#endif
 }
 
 #ifdef TTQUAKE
@@ -899,6 +899,24 @@ Cache_Init
 ============
 */
 #ifdef TTQUAKE
+/* a ring of the cache's entries: their bytes, and how many (with all,
+ * each) */
+static int Cache_Sum (cache_system_t *head, char *what, qboolean all, int *n)
+{
+	cache_system_t	*cs;
+	int				sum = 0;
+
+	*n = 0;
+	for (cs = head->next ; cs != head ; cs = cs->next)
+	{
+		(*n)++;
+		sum += cs->size;
+		if (all)
+			Con_Printf ("%s %8i %s\n", what, cs->size, cs->name);
+	}
+	return sum;
+}
+
 /*
 ============
 Cache_Mem_f
@@ -911,26 +929,13 @@ the cache's entries too
 */
 static void Cache_Mem_f (void)
 {
-	cache_system_t	*cs;
-	int				n = 0, sum = 0, an = 0, asum = 0;
+	int				n, sum, an, asum;
 	qboolean		all = Cmd_Argc () > 1 && !Q_strcmp (Cmd_Argv (1), "all");
 
 	if (all)
 		Hunk_Print (true);
-	for (cs = cache_head.next ; cs != &cache_head ; cs = cs->next)
-	{
-		n++;
-		sum += cs->size;
-		if (all)
-			Con_Printf ("cache %8i %s\n", cs->size, cs->name);
-	}
-	for (cs = arena_head.next ; cs != &arena_head ; cs = cs->next)
-	{
-		an++;
-		asum += cs->size;
-		if (all)
-			Con_Printf ("arena %8i %s\n", cs->size, cs->name);
-	}
+	sum = Cache_Sum (&cache_head, "cache", all, &n);
+	asum = Cache_Sum (&arena_head, "arena", all, &an);
 	Con_Printf ("ttmem: hunk %i, low %i, high %i, cache %i in %i, free %i\n",
 		hunk_size, hunk_low_used, hunk_high_used, sum, n,
 		hunk_size - hunk_low_used - hunk_high_used - sum);
@@ -1029,10 +1034,6 @@ void *Cache_Alloc (cache_user_t *c, int size, char *name)
 	while (1)
 	{
 		cs = Cache_TryAlloc (size, false);
-#ifdef TTQUAKE
-		if (!cs)
-			cs = Cache_TryArena (size);
-#endif
 		if (cs)
 		{
 			strncpy (cs->name, name, sizeof(cs->name)-1);

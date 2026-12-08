@@ -101,10 +101,11 @@ Hatari runs the same way every time, so a profile changes only when the
 program does. To time two builds against each other, run the same script
 with each, one at a time.
 
-`tools/fpcc.py` lists the branches on the 68882's condition codes that
-follow a call with no FPU instruction between, in `build/*.o`: GCC 13's
-way of comparing a float a function returned without testing it (see
-[How it works](how-it-works.md#a-bug-of-gccs)). It should list none.
+`tools/fpcc.py` lists the branches on the 68882's condition codes with
+no FPU instruction before them, after a call or from a function's start,
+in `build/*.o`: GCC 13's way of comparing a float in d0 without testing
+it (see [How it works](how-it-works.md#a-bug-of-gccs)). It should list
+none.
 
 To profile a piece of a function on its own, make it a function of its own
 with `__attribute__((noinline))`; otherwise GCC folds it into its caller,

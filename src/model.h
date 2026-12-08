@@ -455,11 +455,4 @@ void	Mod_TouchModel (char *name);
 mleaf_t *Mod_PointInLeaf (float *p, model_t *model);
 byte	*Mod_LeafPVS (mleaf_t *leaf, model_t *model);
 
-#ifdef TTQUAKE
-// TTQuake: a face's texturemins[] and extents[], from its corners
-#define	MAX_FACE_CORNERS	256
-void	Mod_TexExtents (float **corner, int n, mtexinfo_t *tex,
-			short *texturemins, short *extents);
-#endif
-
 #endif	// __MODEL__

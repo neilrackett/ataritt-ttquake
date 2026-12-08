@@ -83,20 +83,23 @@ MEMORY
 ===============================================================================
 */
 
-static void *aligned (void *p)
+/* size bytes on a 16-byte boundary, by Mxalloc's mode: 0 ST-RAM, 1 TT-RAM,
+ * 3 TT-RAM preferred, ST-RAM if there is none */
+static void *alloc_mode (long size, int mode)
 {
-	return p ? (void *)(((unsigned long)p + 15) & ~15UL) : NULL;
+	unsigned long	p = (unsigned long)Mxalloc (size + 16, mode);
+
+	return p ? (void *)((p + 15) & ~15UL) : NULL;
 }
 
 void *TT_AllocAny (long size)
 {
-	/* mode 3: TT-RAM preferred, ST-RAM if there is none */
-	return aligned ((void *)Mxalloc (size + 16, 3));
+	return alloc_mode (size, 3);
 }
 
 void *TT_AllocST (long size)
 {
-	return aligned ((void *)Mxalloc (size + 16, 0));
+	return alloc_mode (size, 0);
 }
 
 /* what the screens and the sound's ring take of ST-RAM, at most: two TT
@@ -109,7 +112,7 @@ void *TT_AllocST (long size)
 /* The memory: the hunk in the larger of TT-RAM and the ST-RAM the screens
  * and the sound leave, and the cache in the other too (Cache_Arena): on a
  * TT, the hunk in TT-RAM and the cache in ST-RAM as well. A Falcon has
- * ST-RAM only. Mxalloc's modes: 0 ST-RAM, 1 TT-RAM. */
+ * ST-RAM only. */
 static long hunk_size, arena_size;
 static int hunk_mode, arena_mode;
 
@@ -131,11 +134,6 @@ static void plan_memory (void)
 	}
 	if (arena_size < 64 * 1024)
 		arena_size = 0;
-}
-
-static void *alloc_mode (long size, int mode)
-{
-	return aligned ((void *)Mxalloc (size + 16, mode));
 }
 
 /*

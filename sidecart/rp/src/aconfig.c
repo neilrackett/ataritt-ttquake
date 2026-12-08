@@ -1,6 +1,6 @@
 #include "include/aconfig.h"
 
-// MD/Quake: no folder is used (the TT sends each level); kept for the
+// MD/Quake: the card's folder is always /quake (md_sd.c); kept for the
 // Booster, which shows the settings.
 
 static const SettingsConfigEntry defaultEntries[] = {

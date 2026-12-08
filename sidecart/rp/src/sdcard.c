@@ -1,8 +1,5 @@
 #include "sdcard.h"
 
-static FATFS *mountedFsPtr = NULL;
-static bool sdMounted = false;
-
 static void sdcard_warnDebugRisk(void) {
   size_t sdCount = sd_get_num();
   for (size_t i = 0; i < sdCount; i++) {
@@ -76,9 +73,6 @@ sdcard_status_t sdcard_ensureFolder(const char *folderName) {
 }
 
 sdcard_status_t sdcard_initFilesystem(FATFS *fsPtr, const char *folderName) {
-  sdMounted = false;
-  mountedFsPtr = NULL;
-
   if ((fsPtr == NULL) || (folderName == NULL) || (folderName[0] == '\0')) {
     DPRINTF("Invalid SD filesystem initialization arguments.\n");
     return SDCARD_INIT_ERROR;
@@ -100,14 +94,7 @@ sdcard_status_t sdcard_initFilesystem(FATFS *fsPtr, const char *folderName) {
   }
   DPRINTF("Filesystem mounted.\n");
 
-  sdcard_status_t folderStatus = sdcard_ensureFolder(folderName);
-  if (folderStatus != SDCARD_INIT_OK) {
-    return folderStatus;
-  }
-
-  mountedFsPtr = fsPtr;
-  sdMounted = true;
-  return SDCARD_INIT_OK;
+  return sdcard_ensureFolder(folderName);
 }
 
 void sdcard_changeSpiSpeed(int baudRateKbits) {
@@ -153,70 +140,4 @@ void sdcard_setSpiSpeedSettings() {
   }
 
   sdcard_changeSpiSpeed(baudRate);
-}
-
-void sdcard_getInfo(FATFS *fsPtr, uint32_t *totalSizeMb,
-                    uint32_t *freeSpaceMb) {
-  if ((fsPtr == NULL) || (totalSizeMb == NULL) || (freeSpaceMb == NULL)) {
-    DPRINTF("Invalid SD card info arguments.\n");
-    return;
-  }
-
-  DWORD freClust;
-
-  // Set initial values to zero as a precaution
-  *totalSizeMb = 0;
-  *freeSpaceMb = 0;
-
-  // Get volume information and free clusters of drive
-  FRESULT res = f_getfree("", &freClust, &fsPtr);
-  if (res != FR_OK) {
-    DPRINTF("Error getting free space information: %d\n", res);
-    return;  // Error handling: Set values to zero if getfree fails
-  }
-
-  // Calculate total sectors in the SD card
-  uint64_t totalSectors = (fsPtr->n_fatent - 2) * fsPtr->csize;
-
-  // Convert total sectors to bytes and then to megabytes
-  *totalSizeMb = (totalSectors * NUM_BYTES_PER_SECTOR) / SDCARD_MEGABYTE;
-
-  // Convert free clusters to sectors and then to bytes
-  uint64_t freeSpaceBytes =
-      (uint64_t)freClust * fsPtr->csize * NUM_BYTES_PER_SECTOR;
-
-  // Convert bytes to megabytes
-  *freeSpaceMb = freeSpaceBytes / SDCARD_MEGABYTE;
-}
-
-bool sdcard_isMounted(void) { return sdMounted && (mountedFsPtr != NULL); }
-
-bool sdcard_getMountedInfo(uint32_t *totalSizeMb, uint32_t *freeSpaceMb) {
-  if ((totalSizeMb == NULL) || (freeSpaceMb == NULL)) {
-    return false;
-  }
-
-  *totalSizeMb = 0;
-  *freeSpaceMb = 0;
-
-  if (!sdcard_isMounted()) {
-    return false;
-  }
-
-  FATFS *fs = mountedFsPtr;
-  DWORD freeClusters = 0;
-  FRESULT res = f_getfree("", &freeClusters, &fs);
-  if ((res != FR_OK) || (fs == NULL)) {
-    DPRINTF("Error getting mounted free space information: %d\n", res);
-    return false;
-  }
-
-  uint64_t totalSectors = (uint64_t)(fs->n_fatent - 2U) * fs->csize;
-  *totalSizeMb =
-      (uint32_t)((totalSectors * NUM_BYTES_PER_SECTOR) / SDCARD_MEGABYTE);
-
-  uint64_t freeSpaceBytes =
-      (uint64_t)freeClusters * fs->csize * NUM_BYTES_PER_SECTOR;
-  *freeSpaceMb = (uint32_t)(freeSpaceBytes / SDCARD_MEGABYTE);
-  return true;
 }

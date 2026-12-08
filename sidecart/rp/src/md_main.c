@@ -20,6 +20,7 @@
 
 #include "md_main.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -39,8 +40,6 @@
 #define RELEASE_VERSION "dev"
 #endif
 
-#define MD_NAME "Quake Accelerator"
-
 static uintptr_t s_rom_base;
 static volatile uint16_t *s_status;
 static uint16_t s_errors;
@@ -55,7 +54,7 @@ static unsigned s_frame_part;
 static uint16_t s_last_seq; /* the last frame drawn */
 
 /* A LEVEL's request, gathered from its parts at the window's start. */
-#define LEVEL_MAX_WORDS (4096 / 2)
+#define LEVEL_MAX_WORDS (MD_REQUEST_BYTES / 2)
 static uint32_t s_level_words;
 
 /* ------------------------------------------------------------------ */
@@ -139,7 +138,7 @@ static void answer(const uint16_t *w) {
 }
 
 /* The pack in flash for the renderer, or forgotten if it makes no
- * sense, so that the TT sends it again. */
+ * sense, so that it is made again. */
 static bool use_pack(void) {
   if (MDQ_SetPack(md_pack_base())) return true;
   md_pack_forget();
@@ -368,9 +367,18 @@ void md_main_status(unsigned word, uint16_t value) {
   status_set(word, value);
 }
 
-void md_main_error(uint16_t bits) { add_error(bits); }
+void md_main_status32(unsigned word, uint32_t value) {
+  status_set32(word, value);
+}
 
-void md_main_result(const char *text) { write_result(text); }
+void md_main_result(const char *fmt, ...) {
+  char text[MD_RESULT_SIZE];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(text, sizeof(text), fmt, ap);
+  va_end(ap);
+  write_result(text);
+}
 
 uint8_t *md_main_window(uint32_t *size) {
   if (size) *size = MD_CHUNKY_END - MD_FRAME_OFFSET;
