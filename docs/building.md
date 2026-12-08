@@ -60,6 +60,8 @@ through `stcmd`:
 | `make clean` | removes `build` and the program, not the game data |
 | `make play` | compiles, then plays it in a Hatari window (`tools/play_hatari.sh`) |
 | `make test TEST=tests/demo1.txt` | compiles, then runs a test script headless in Hatari (see [Testing](testing.md)) |
+| `make emu` | compiles, builds the SidecarT's firmware for EmuMD, then plays it in a window of EmuMD's Hatari, with the firmware drawing the view |
+| `make emutest TEST=tests/play.txt` | the same, but runs a test script headless (see [Testing](testing.md#a-sidecart)) |
 | `make build/d_scan.s` | the compiler's assembly listing of a source file |
 
 `OPTFLAGS` adds to the compiler's options. `-DTT_CSPANS`, `-DTT_CSURF`,

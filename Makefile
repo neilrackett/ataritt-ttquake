@@ -8,6 +8,12 @@
 #   make play      plays it in a Hatari window (tools/play_hatari.sh)
 #   make test TEST=tests/demo1.txt
 #                  a test script headless in Hatari (tools/test_hatari.sh)
+#   make emu       plays it with a SidecarT, in EmuMD's Hatari: the
+#                  firmware built for EmuMD (make -C sidecart emu) on its
+#                  cartridge port
+#   make emutest TEST=tests/play.txt
+#                  a test script headless with a SidecarT, likewise; the
+#                  run is tmp/runs/sc and the script's name, or NAME
 #
 # Built with the gcc 13 mintelf cross compiler from atarist-toolkit-docker.
 # Run on the host, this Makefile runs the build in the toolkit through
@@ -19,9 +25,10 @@ CC := m68k-atari-mintelf-gcc
 NM := m68k-atari-mintelf-nm
 
 .DEFAULT_GOAL := all
-.PHONY: all clean play test
+.PHONY: all clean play test emu emutest
 
 TEST ?= tests/demo1.txt
+EMUFW := $(CURDIR)/sidecart/build/ttquake-accelerator.mdfw
 
 # In Hatari, on the host: each builds first
 play: all
@@ -29,6 +36,15 @@ play: all
 
 test: all
 	tools/test_hatari.sh $(or $(NAME),$(basename $(notdir $(TEST)))) $(TEST)
+
+# With a SidecarT in EmuMD: the firmware for it is built first too
+emu: all
+	$(MAKE) -C sidecart emu
+	MDFW=$(EMUFW) tools/play_hatari.sh
+
+emutest: all
+	$(MAKE) -C sidecart emu
+	MDFW=$(EMUFW) tools/test_hatari.sh $(or $(NAME),sc$(basename $(notdir $(TEST)))) $(TEST)
 
 ifeq ($(shell command -v $(CC) 2>/dev/null),)
 

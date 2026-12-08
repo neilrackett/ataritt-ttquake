@@ -13,12 +13,26 @@
 # Environment: TOS (default: "tmp/tos/TOS 3.06 - UK.img"), HATARI (default:
 # hatari on the PATH, else the Mac app), CLOCK (the CPU's MHz; default 16),
 # TTRAM (MB of TT-RAM; default 16), STRAM (MB of ST-RAM; default 2), DATA
-# (default: tmp, where tmp/ID1 holds the game data).
+# (default: tmp, where tmp/ID1 holds the game data), MDFW (a SidecarT's
+# firmware built for EmuMD, such as sidecart/build/ttquake-accelerator.mdfw:
+# HATARI is then EmuMD's, or EMUMD_HATARI, and MD_FLAGS put the firmware on
+# the cartridge port) and MDOPT (its options, as key=value words, such as
+# view=DIR to save each view it draws).
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 DATA=${DATA:-$HERE/tmp}
 HATARI=${HATARI:-$(command -v hatari || echo /Applications/Hatari.app/Contents/MacOS/hatari)}
 TOS=${TOS:-$HERE/tmp/tos/TOS 3.06 - UK.img}
 [ -f "$TOS" ] || { echo "No TOS image at $TOS: set TOS to one (docs/building.md)." >&2; exit 1; }
+MD_FLAGS=()
+if [ -n "${MDFW:-}" ]; then
+  [ -f "$MDFW" ] || { echo "No firmware at $MDFW: make -C sidecart emu builds it." >&2; exit 1; }
+  # EmuMD's Hatari (sidecart/emu/emumd: mdfw hatari builds it)
+  HATARI=${EMUMD_HATARI:-$(ls -d "$HOME"/.cache/emumd/hatari-forks/*/build/src/Hatari.app/Contents/MacOS/Hatari \
+    "$HOME"/.cache/emumd/hatari-forks/*/build/src/hatari 2>/dev/null | head -1)}
+  [ -x "$HATARI" ] || { echo "No EmuMD Hatari: build it with sidecart/emu/emumd/tools/mdfw hatari" >&2; exit 1; }
+  MD_FLAGS=(--md-firmware "$MDFW")
+  for o in ${MDOPT:-}; do MD_FLAGS+=(--md-option "$o"); done
+fi
 HATARI_FLAGS=(--tos "$TOS" --machine tt --memsize "${STRAM:-2}" --ttram "${TTRAM:-16}" --addr24 off
   --fpu 68882 --mmu off --monitor vga --cpu-exact on --data-cache on --fast-boot on
   --confirm-quit false --cpuclock "${CLOCK:-16}")

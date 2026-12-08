@@ -236,11 +236,13 @@ emu/emumd/tools/mdfw build    # build/ttquake-accelerator.mdfw
 emu/emumd/tools/mdfw run      # dist/TTQUAKE.TOS on a TT
 ```
 
-TTQUAKE's tests run with it when `MDFW` names the firmware (see
-[Testing](../docs/testing.md)):
+From the repository's root, `make emu` builds TTQUAKE and the firmware
+and plays it with them, as `make play` does, and `make emutest` runs a
+test script (see [Testing](../docs/testing.md#a-sidecart)):
 
 ```sh
-MDFW=$PWD/sidecart/build/ttquake-accelerator.mdfw tools/test_hatari.sh scplay tests/play.txt
+make emu
+make emutest TEST=tests/play.txt   # in tmp/runs/scplay
 ```
 
 EmuMD's RP2040 takes no time to draw, and its flash none to write, so it

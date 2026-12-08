@@ -104,8 +104,17 @@ and its cost disappears into the caller's.
 
 ## A SidecarT
 
-`make -C sidecart emu` builds the firmware for EmuMD, and `MDFW` runs a
-test with it:
+`make emutest` builds TTQUAKE and the firmware for EmuMD, and runs a test
+with it, in `tmp/runs/sc` and the script's name (`NAME` for another);
+`make emu` plays it in a window, as `make play` does. EmuMD's Hatari must
+be built first, once (`sidecart/emu/emumd/tools/mdfw hatari`).
+
+```
+make emutest TEST=tests/shots.txt
+```
+
+By hand, `make -C sidecart emu` builds the firmware, and `MDFW` runs a
+test, or `tools/play_hatari.sh`, with it:
 
 ```
 MDFW=$PWD/sidecart/build/ttquake-accelerator.mdfw tools/test_hatari.sh scshots tests/shots.txt

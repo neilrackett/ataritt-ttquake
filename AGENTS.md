@@ -316,7 +316,8 @@ free: the cache keeps every level's sounds and models.
 - **Build both and test with `MDFW`.** `make -C sidecart build` for the
   RP2040 (it fails the link when RAM runs short) and
   `emu/emumd/tools/mdfw build` (in `sidecart`) for EmuMD, then the tests
-  with `MDFW=` (`docs/testing.md`). EmuMD runs the firmware's poll on its
+  with `MDFW=`, or `make emutest TEST=...`, which builds TTQUAKE and the
+  EmuMD firmware first (`docs/testing.md`). EmuMD runs the firmware's poll on its
   emulator thread, every 256 reads of ROM4, so there are no races; its
   RP2040 takes no time to draw and its flash none to write. It shows that
   the pictures are right, never how fast they come. Its build is for the

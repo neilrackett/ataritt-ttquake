@@ -21,10 +21,8 @@
 # end it, the first time each is reached), BRK (a
 # condition for Hatari's debugger, such as 'a6 = $7300a1a8' or
 # 'pc = Host_Error': the first time it holds, the registers and the stack
-# go to the run's log), MDFW (a SidecarT's firmware, built for EmuMD, such
-# as sidecart/build/ttquake-accelerator.mdfw: the run is in EmuMD's Hatari,
-# with the firmware on the cartridge port; MDOPT, its options, as
-# key=value words, such as view=DIR to save each view it draws).
+# go to the run's log). With MDFW (hatari_tt.sh) the run is in EmuMD's
+# Hatari, with a SidecarT's firmware on the cartridge port.
 set -u
 NAME=$1; TEST=$2; SECS=${3:-600}
 . "$(dirname "$0")/hatari_tt.sh"
@@ -40,17 +38,8 @@ cp "${PRG:-$HERE/dist/TTQUAKE.TOS}" "$R/hd/TTQUAKE.TOS"
 grep -v '^#' "$TEST" | tr '\n' ' ' > "$R/hd/ARGS.TXT"
 LOG=$R/hd/ID1/QCONSOLE.LOG
 : > "$R/hatari.cfg"
-MD=()
-if [ -n "${MDFW:-}" ]; then
-  # EmuMD's Hatari (sidecart/emu/emumd: mdfw hatari builds it)
-  HATARI=${EMUMD_HATARI:-$(ls -d "$HOME"/.cache/emumd/hatari-forks/*/build/src/Hatari.app/Contents/MacOS/Hatari \
-    "$HOME"/.cache/emumd/hatari-forks/*/build/src/hatari 2>/dev/null | head -1)}
-  [ -x "$HATARI" ] || { echo "No EmuMD Hatari: build it with sidecart/emu/emumd/tools/mdfw hatari" >&2; exit 1; }
-  MD=(--md-firmware "$MDFW")
-  for o in ${MDOPT:-}; do MD+=(--md-option "$o"); done
-fi
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$HATARI" --configfile "$R/hatari.cfg" \
-  "${HATARI_FLAGS[@]}" ${MD[@]+"${MD[@]}"} --fast-forward "${FAST:-on}" --sound 44100 --statusbar off --alert-level fatal \
+  "${HATARI_FLAGS[@]}" ${MD_FLAGS[@]+"${MD_FLAGS[@]}"} --fast-forward "${FAST:-on}" --sound 44100 --statusbar off --alert-level fatal \
   --conout 2 --cmd-fifo "$R/fifo" --harddrive "$R/hd" --auto 'C:\TTQUAKE.TOS' \
   --screenshot-dir "$R" > "$R/log" 2>&1 &
 HP=$!
