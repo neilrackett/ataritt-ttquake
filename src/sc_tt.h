@@ -61,6 +61,9 @@ int SC_ModelIndex (struct model_s *m);	/* its place in the pack, or 0 */
 int SC_FlatSkin (aliashdr_t *h, int n);	/* the pack's place of skin n */
 int SC_FlatFrame (msprite_t *s, int n);	/* and of a sprite's frame n */
 
+/* sc_pack_tt.c, for sc_tt.c: the box again, while the TT waits */
+void SC_PackWaiting (void);
+
 /* sc_tt.c, for sc_pack_tt.c */
 int SC_PackSend (const void *buf, int bytes, unsigned long offset,
 		unsigned long id);

@@ -12,7 +12,8 @@
  * the IKBD. TOS's ikbdsys vector is replaced with a packet parser (after
  * STDL's, src/event.c), the only way to see a key let go: it keeps the
  * keys in a ring and adds up the mouse's moves, and Sys_SendKeyEvents
- * hands them to Quake.
+ * hands them to Quake. The joystick, and gamepads through Xpad, are
+ * in_pad_tt.c's.
  */
 
 #include <mint/osbind.h>
@@ -51,7 +52,6 @@ static int installed;
 
 static const unsigned char *keytab;
 static unsigned char buttons_down;	/* IKBD's bits: 2 left, 1 right */
-static unsigned char joy_down;
 
 cvar_t m_filter = {"m_filter", "0"};
 
@@ -215,7 +215,7 @@ static int scan_to_key (int sc)
 void IN_TT_SendKeyEvents (void)
 {
 	unsigned short v;
-	int key, changed, i;
+	int key, changed;
 
 	while (ring_tail != ring_head)
 	{
@@ -237,21 +237,11 @@ void IN_TT_SendKeyEvents (void)
 			buttons_down = v & 3;
 			break;
 		case TAG_JOY:
-			// port 1's stick: the arrows, and its fire button Ctrl
-			changed = (v ^ joy_down) & 0x8F;
-			for (i = 0; i < 4; i++)
-			{
-				static const int dirkeys[4] = {K_UPARROW, K_DOWNARROW,
-											   K_LEFTARROW, K_RIGHTARROW};
-				if (changed & (1 << i))
-					Key_Event (dirkeys[i], (v & (1 << i)) != 0);
-			}
-			if (changed & 0x80)
-				Key_Event (K_CTRL, (v & 0x80) != 0);
-			joy_down = v & 0x8F;
+			IN_PadJoystick (v & 0x8F);
 			break;
 		}
 	}
+	IN_PadFrame ();
 }
 
 /*
@@ -327,6 +317,7 @@ void IN_Init (void)
 
 	Cvar_RegisterVariable (&m_filter);
 	Cmd_AddCommand ("ttbench", IN_Bench_f);
+	IN_PadInit ();
 	if (COM_CheckParm ("-nokbd"))
 		return;
 
@@ -427,6 +418,8 @@ void IN_Move (usercmd_t *cmd)
 		else
 			cmd->forwardmove -= m_forward.value * mouse_y;
 	}
+
+	IN_PadMove (cmd);
 }
 
 void IN_ClearStates (void)

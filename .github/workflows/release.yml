@@ -52,6 +52,10 @@ jobs:
       - name: Check out the code
         uses: actions/checkout@v4
 
+      - name: Check out Xpad
+        # lib/xpad, a submodule: the program compiles its xpad.c
+        run: git submodule update --init lib/xpad
+
       - name: Build TTQUAKE.TOS
         # The Makefile's default target: dist/TTQUAKE.TOS, its objects in
         # build/. Inside the container, so no stcmd.

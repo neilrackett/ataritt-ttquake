@@ -341,6 +341,37 @@ so far, 177 KB in `tests/mem.txt`, and the game stops with an error if a
 frame reaches its last KB (`check_stack`). Look at `ttmem` after adding
 to a function's locals on the renderer's path.
 
+## Xpad (gamepads)
+
+Anything that reads Xpad: read `lib/xpad/.claude/skills/xpad/SKILL.md`
+first.
+
+- `lib/xpad` is the atarist-xpad submodule, pinned to a release tag
+  (v1.1.12), and nothing in it is changed here; only its consumer half
+  (`xpad.c`) is built. The README carries the licence line, linking to the
+  licence at that tag: keep the tag in step when the submodule moves.
+  `build.sh` and the workflows check it out.
+- `src/in_pad_tt.c`: `IN_PadFind` in `main`, in user mode before `Super`
+  (`xpad_find` uses Supexec; `-noxpad` skips it). The buttons press
+  Quake's keys through `Key_Event`; the menus' keys by `key_dest`,
+  `M_Asking` (the quit menu) and `key_count` below 0
+  (`SCR_ModalMessage`). The IKBD's joystick packets go through
+  `IN_PadJoystick`, in order with the keys.
+- At three frames a second a quick press comes and goes between frames:
+  `IN_Accumulate`, from `S_ExtraUpdate`, keeps what it reads, and
+  `IN_PadFrame` presses and lets go of a button seen down there and up
+  now. A 100 ms tap came through in Hatari.
+- Testing: a throwaway provider in `tmp/`, never committed, run from the
+  `AUTO` folder of the run's drive (a copy of `test_hatari.sh` that copies
+  it there). It publishes one analogue pad, prints the address of a `go`
+  word (in the run's `log`, through `--conout`), and plays a script of
+  buttons and sticks from `etv_timer` once the host writes 1 there
+  (`hatari-debug w l ADDR 1` through the FIFO). The test's `.cfg` binds
+  the keys to `+` aliases that `echo`, and `/` to `edict 1` for the
+  player's `origin` and `v_angle`. Start the script well after the level's
+  name is in the log: while the level loads the console is forced down,
+  and `/` and Space go to it.
+
 ## The SidecarT: lessons
 
 - **Build both and test with `MDFW`.** `make -C sidecart build` for the
@@ -369,6 +400,12 @@ to a function's locals on the renderer's path.
   with `Pk_Skip`. Keeping the skins' unused areas out of their texels
   (below) added 2.3 s to a level's pack in Hatari, nearly all of it
   the tests in those areas.
+- **The box while the pack is made** (`Pk_Step`, `VID_TT_Box`): about 20
+  s in Hatari with nothing else moving, which looked like a hang. Redrawn
+  ten times a second it added 2 s to the pack; twice a second, and then
+  only its step and its bar, about 0.1 s. On the cartridge, clearing the
+  flash and writing it are waits Hatari doesn't have: `SC_PackWaiting`,
+  in `SC_Ask`'s and `SC_PackSend`'s loops, keeps the box moving there.
 - **Skins at half size**: a texel of an alias model's skin, taken at
   half size, can be the colour of the unused area around the skin's
   pieces, where id's own drawing at full size takes the piece's. It

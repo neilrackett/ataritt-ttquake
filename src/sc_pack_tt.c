@@ -116,6 +116,70 @@ static byte		*window, *skinbuf;
 /*
 ==============================================================================
 
+THE BOX
+
+A level's pack takes tens of seconds, with the loading plaque up and
+nothing else moving, so a box under the plaque says what is being done,
+and a bar how far it has got: reading the level's files takes it to a
+tenth, making the pack to sum it to half, and sending the pack the rest.
+Twice a second, the bar moves on and so do dots after the step, while the
+TT waits for the cartridge too. Drawn ten times a second, the box added
+a tenth to the pack's time.
+
+==============================================================================
+*/
+
+static const char	*step;		// what is being done, or NULL
+static int		bar, barfrom, barto;	// of 256: now, and this pass's part
+static int		dots;
+static unsigned long	boxdrawn;	// TT_HZ200 when the box was drawn
+
+/* the whole box with its title, or the step and the bar again */
+static void Pk_ShowBox (qboolean whole)
+{
+	char	text[48];
+
+	sprintf (text, "%s%.*s%*s", step, dots, "...", 3 - dots, "");
+	VID_TT_Box (whole ? "Quake Accelerator" : NULL, text, bar);
+	boxdrawn = TT_HZ200;
+}
+
+/* a step, the bar at "at" */
+static void Pk_Step (const char *name, int at)
+{
+	qboolean	whole = !step;
+
+	step = name;
+	bar = at;
+	Pk_ShowBox (whole);
+}
+
+/* the box again, after half a second */
+static void Pk_Tick (void)
+{
+	if (step && TT_HZ200 - boxdrawn >= 100)
+	{
+		dots = (dots + 1) & 3;
+		Pk_ShowBox (false);
+	}
+}
+
+/* while the TT waits for the cartridge (sc_tt.c) */
+void SC_PackWaiting (void)
+{
+	Pk_Tick ();
+}
+
+/* a read of the level's files */
+static void Pk_ReadPart (int h, int base, int ofs, void *buf, int len)
+{
+	COM_ReadPart (h, base, ofs, buf, len);
+	Pk_Tick ();
+}
+
+/*
+==============================================================================
+
 THE BYTES
 
 ==============================================================================
@@ -131,6 +195,8 @@ static void Pk_Flush (void)
 			sendfail = true;
 	chunkpos += chunkn;
 	chunkn = 0;
+	bar = barfrom + (barto - barfrom) * chunkpos / packsize;
+	Pk_Tick ();
 }
 
 static void Pk_Out (const void *p, long n)
@@ -249,7 +315,7 @@ static byte *Pk_At (pkfile_t *f, long ofs, int n)
 	{
 		f->at = ofs;
 		f->n = f->len - ofs < WINDOW ? f->len - ofs : WINDOW;
-		COM_ReadPart (f->h, f->base, f->start + ofs, f->buf, f->n);
+		Pk_ReadPart (f->h, f->base, f->start + ofs, f->buf, f->n);
 	}
 	return f->buf + (ofs - f->at);
 }
@@ -297,7 +363,7 @@ static qboolean Pk_Read (pbsp_t *b)
 	if (h == -1)
 		Sys_Error ("SidecarT: %s not found", m->name);
 	base = com_filebase;
-	COM_ReadPart (h, base, 0, &header, sizeof (header));
+	Pk_ReadPart (h, base, 0, &header, sizeof (header));
 	for (i = 0, l = header.lumps; i < HEADER_LUMPS; i++, l++)
 	{
 		l->fileofs = LittleLong (l->fileofs);
@@ -331,7 +397,7 @@ static qboolean Pk_Read (pbsp_t *b)
 
 	// the vertices, in eighths of a unit as Mod_LoadVertexes has them
 	l = &header.lumps[LUMP_VERTEXES];
-	COM_ReadPart (h, base, l->fileofs, dv, l->filelen);
+	Pk_ReadPart (h, base, l->fileofs, dv, l->filelen);
 	b->far = false;
 	for (i = 0; i < b->numverts; i++)
 	{
@@ -347,12 +413,12 @@ static qboolean Pk_Read (pbsp_t *b)
 	}
 
 	l = &header.lumps[LUMP_EDGES];
-	COM_ReadPart (h, base, l->fileofs, edges, numedges * 4L);
+	Pk_ReadPart (h, base, l->fileofs, edges, numedges * 4L);
 	for (i = 0; i < numedges * 2; i++)
 		edges[i] = LittleShort (edges[i]);
 
 	l = &header.lumps[LUMP_MARKSURFACES];
-	COM_ReadPart (h, base, l->fileofs, b->marks, b->nummarks * 2L);
+	Pk_ReadPart (h, base, l->fileofs, b->marks, b->nummarks * 2L);
 	for (i = 0; i < b->nummarks; i++)
 	{
 		b->marks[i] = LittleShort (b->marks[i]);
@@ -365,13 +431,13 @@ static qboolean Pk_Read (pbsp_t *b)
 	numtex = 0;
 	if (l->filelen)
 	{
-		COM_ReadPart (h, base, l->fileofs, &numtex, 4);
+		Pk_ReadPart (h, base, l->fileofs, &numtex, 4);
 		numtex = LittleLong (numtex);
 	}
 	if (numtex != m->numtextures)
 		Sys_Error ("SidecarT: %s has changed", m->name);
 	if (numtex)
-		COM_ReadPart (h, base, l->fileofs + 4, b->texofs, numtex * 4);
+		Pk_ReadPart (h, base, l->fileofs + 4, b->texofs, numtex * 4);
 	for (i = 0; i < numtex; i++)
 	{
 		b->texofs[i] = LittleLong (b->texofs[i]);
@@ -947,7 +1013,7 @@ static void Pk_Skin (pkfile_t *file, long ofs, int w, int h)
 		Pk_Pad ();
 		return;
 	}
-	COM_ReadPart (file->h, file->base, ofs, skinbuf, w * h);
+	Pk_ReadPart (file->h, file->base, ofs, skinbuf, w * h);
 	bg = Pk_SkinBackground (src, w, h);
 	for (y = 0; y < sh; y++)
 	{
@@ -1391,6 +1457,7 @@ qboolean SC_BuildPack (char *why, int whysize)
 	mark = Hunk_HighMark ();
 	ok = Pk_Build (why, whysize);
 	Hunk_FreeToHighMark (mark);
+	step = NULL;
 	return ok;
 }
 
@@ -1401,6 +1468,7 @@ static qboolean Pk_Build (char *why, int whysize)
 	char	*err, quality[80];
 
 	t0 = TT_HZ200;
+	Pk_Step ("Reading the level", 0);
 	Pk_Models ();
 	if (!Pk_ReadAll ())
 	{
@@ -1436,11 +1504,15 @@ static qboolean Pk_Build (char *why, int whysize)
 	}
 	packsize = pos;
 
+	Pk_Step ("Packing the level", 26);
 	pass = PASS_HASH;
 	packid = 0;
+	barfrom = 26;
+	barto = 128;
 	Pk_Make ();
 	packid = (md_sum_value (&sum) ^ (packsize * 2654435761UL)) | 1;
 
+	Pk_Step ("Making room in its flash", 128);
 	rc = SC_PackBegin (packid, packsize);
 	if (rc < 0)
 	{
@@ -1449,7 +1521,10 @@ static qboolean Pk_Build (char *why, int whysize)
 	}
 	if (rc == 0)
 	{
+		Pk_Step ("Sending the level", 128);
 		pass = PASS_SEND;
+		barfrom = 128;
+		barto = 256;
 		Pk_Make ();
 		if (sendfail || pos != packsize)
 		{
@@ -1462,6 +1537,8 @@ static qboolean Pk_Build (char *why, int whysize)
 			return false;
 		}
 	}
+	bar = 256;
+	Pk_ShowBox (false);
 	quality[0] = 0;
 	if (light4)
 		strcat (quality, ", light in 4 bits");

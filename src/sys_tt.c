@@ -271,6 +271,26 @@ void Sys_MakeCodeWriteable (unsigned long startaddr, unsigned long length)
 {
 }
 
+/* The TT's internal speaker: the PSG's port A (register 14), bit 6, set
+ * for off. Off while TTQuake runs, and on again at the end if it was on.
+ * Through the XBIOS, which changes the port with interrupts masked, as
+ * TOS's floppy code changes the drive bits in the same register from its
+ * VBL. Ongibit ORs its mask into the port and Offgibit ANDs it (MiNTLib
+ * names their arguments the other way round). The Falcon's is left as it
+ * is. */
+#define PSG_PORT_A	14
+#define SPEAKER_OFF	0x40
+
+static int speaker_was_on;
+
+static void speaker_off (void)
+{
+	if (tt_falcon)
+		return;
+	speaker_was_on = !(Giaccess (0, PSG_PORT_A) & SPEAKER_OFF);
+	Ongibit (SPEAKER_OFF);
+}
+
 /* Puts the machine back: the drivers each undo only what they did, so
  * this is safe at any point, twice or from the terminate vector */
 void TT_Restore (void)
@@ -282,6 +302,8 @@ void TT_Restore (void)
 	IN_TT_Restore ();
 	VID_TT_Restore ();
 	sys_video_up = 0;
+	if (speaker_was_on)
+		Offgibit (0xff & ~SPEAKER_OFF);
 }
 
 static void sys_leave (int code)
@@ -591,8 +613,10 @@ int main (int argc, char **argv)
 	parms.argc = com_argc;
 	parms.argv = com_argv;
 
+	IN_PadFind ();		/* in user mode: it uses Supexec */
 	old_ssp = Super (0L);
 	old_term = (void (*) (void))Setexc (0x102, (void *)term_handler);
+	speaker_off ();
 
 	printf ("TTQuake: %ldK for the hunk at %08lx, %ldK for the cache at"
 			" %08lx, program at %08lx%s\r\n", size / 1024, (long)base,

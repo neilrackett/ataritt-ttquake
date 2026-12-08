@@ -20,6 +20,9 @@ TTQuake plays shareware Quake's data, which isn't part of this repository:
 ./build.sh
 ```
 
+1. [Xpad](https://github.com/neilrackett/atarist-xpad), for gamepads, is
+   checked out into `lib/xpad` (`git submodule update --init lib/xpad`),
+   if it isn't there yet: TTQuake compiles its `xpad.c`.
 1. Shareware Quake 1.06 for DOS, `quake106.zip`, is downloaded into
    `tmp/dl-quake`, the first time only, from a mirror of id's FTP site.
    Its SHA-256 is checked, and nothing in it runs:

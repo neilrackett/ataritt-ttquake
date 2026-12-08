@@ -1,7 +1,7 @@
 {
   "uuid": "<APP_UUID>",
   "name": "Quake Accelerator",
-  "description": "The Quake Accelerator turns your SidecarTridge Multi-device into a graphics card for TTQuake, Quake for the Atari TT. Your TT runs the game while the Multi-device draws the 3D view. Still experimental.",
+  "description": "Quake Accelerator turns your SidecarTridge Multi-device into a graphics card for TTQuake, Quake for the Atari TT & Falcon.",
   "image": "https://downloads.neilrackett.com/ataritt-quake.webp",
   "tags": [
     "Game",
@@ -10,7 +10,8 @@
     "Accelerator"
   ],
   "devices": [
-    "TT"
+    "TT",
+    "Falcon"
   ],
   "binary": "https://downloads.neilrackett.com/ataritt-quake/<APP_UUID>.uf2",
   "md5": "<BINARY_MD5_HASH>",

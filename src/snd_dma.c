@@ -923,7 +923,7 @@ void GetSoundtime(void)
 void S_ExtraUpdate (void)
 {
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(TTQUAKE)	// TTQUAKE: the gamepad's buttons
 	IN_Accumulate ();
 #endif
 

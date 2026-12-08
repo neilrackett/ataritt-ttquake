@@ -91,6 +91,39 @@ held, it looks up and down instead. A joystick in port 1 moves and turns
 as the arrow keys do, and its button fires. The Options menu changes the keys, and Quake keeps
 them in `ID1/CONFIG.CFG`.
 
+### Gamepads
+
+A gamepad works through any [Xpad](https://github.com/neilrackett/atarist-xpad)
+provider, such as COMpad (a Bluetooth pad on the serial port) or MD/Sidepad
+(one through a SidecarTridge, which then can't run the Quake Accelerator),
+installed before TTQuake starts. Its
+console says `Xpad:` and the provider's name when it finds one. TTQuake
+reads the first pad plugged in.
+
+| Button | Key | Action |
+| --- | --- | --- |
+| D-pad | The arrow keys | Move and turn |
+| Left stick | | Move and strafe, as far as it is pushed |
+| Right stick | | Turn, and look up and down |
+| South, right trigger | Control | Fire |
+| East | Space | Jump |
+| West | Alt | Strafe while held |
+| North | `/` | The next weapon |
+| Left and right shoulder | `,` and `.` | Strafe left and right |
+| Left trigger | Shift | Run |
+| Right stick's click | End | Centre the view |
+| Select | Tab | Scores |
+| Start | Esc | Menu |
+
+A button presses its key, so changing a key in the Options menu moves its
+button too. The sticks go as fast as the keys at their edge, and the right
+stick turns more slowly near its centre, for aiming. As with the look keys,
+once you let go of the right stick the view levels again as you walk; Invert
+Mouse inverts it too. In the menus, the d-pad moves, south
+chooses and east goes back; to a question, south is yes and east no. A
+joystick's button chooses in the menus too. Start TTQuake with `-noxpad` to
+ignore a provider.
+
 ## Settings
 
 Type these in the console, or put them in `ID1/AUTOEXEC.CFG`:
@@ -122,6 +155,11 @@ little memory for the TT to draw (below), TTQuake runs only with it. See
 [sidecart/README.md](../sidecart/README.md) to install it, and for its
 settings.
 
+Each level is sent to it as it loads, which takes a while: a box under
+the loading plaque says what is being done, and a bar shows how far it has
+got. The same level again, after dying or loading a game, is in its flash
+already, and isn't sent again.
+
 ## On the TT
 
 - A TT030 with its 68882, TOS 3.06, 2 MB of ST-RAM and 8 MB or more of
@@ -141,6 +179,8 @@ settings.
   stops with a message on any machine but a TT or a Falcon.
 - Saved games and `CONFIG.CFG` go in `ID1`, so the folder must be on a
   disk you can write to.
+- The TT's own speaker is off while TTQuake runs, and comes back on when
+  it quits, if it was on. The sound comes from the TT's sound outputs.
 
 ## On a Falcon
 

@@ -56,6 +56,10 @@ all clean:
 
 else
 
+# Gamepads through Xpad: the lib/xpad submodule, pinned to a release. Only
+# its consumer half (xpad.c): xpad_provider.c is for providers.
+XPAD := lib/xpad/src
+
 # The TT's 68030 and 68882: the 68020-60 libraries use the FPU, as Quake's
 # floating point needs. No frame pointer: a6 is one more register.
 CFLAGS := -m68020-60 -mtune=68030 -O2 -fomit-frame-pointer -fno-strict-aliasing -fcommon \
@@ -66,7 +70,7 @@ CFLAGS := -m68020-60 -mtune=68030 -O2 -fomit-frame-pointer -fno-strict-aliasing 
 	-Wno-parentheses -Wno-array-bounds -Wno-stringop-overflow \
 	-Wno-format-truncation -Wno-restrict -Wno-unused-value -Wno-dangling-pointer \
 	-Wno-array-parameter -Wno-trigraphs \
-	-DTTQUAKE -Isidecart/include $(OPTFLAGS)
+	-DTTQUAKE -Isidecart/include -I$(XPAD) $(OPTFLAGS)
 ASFLAGS := -m68020-60 -mtune=68030 -DTTQUAKE -Isidecart/include $(OPTFLAGS)
 
 # id's engine
@@ -78,12 +82,12 @@ QUAKE := cl_demo cl_input cl_main cl_parse cl_tent chase cmd common console \
 	r_surf r_part r_vars screen sbar sv_main sv_phys sv_move sv_user zone \
 	view wad world snd_dma snd_mem snd_mix cd_null
 # the TT's own
-TT := sys_tt vid_tt in_tt snd_tt sc_tt sc_pack_tt
+TT := sys_tt vid_tt in_tt in_pad_tt snd_tt sc_tt sc_pack_tt
 TTASM := c2p_tt d_polyse_tt d_scan_tt r_edge_tt r_surf_tt snd_mix_tt world_tt \
 	r_draw_tt sc_cart_tt
 
-OBJ := $(QUAKE:%=build/%.o) $(TT:%=build/%.o) $(TTASM:%=build/%.o)
-HDR := $(wildcard src/*.h) sidecart/include/quake_md_protocol.h
+OBJ := $(QUAKE:%=build/%.o) $(TT:%=build/%.o) build/xpad.o $(TTASM:%=build/%.o)
+HDR := $(wildcard src/*.h) sidecart/include/quake_md_protocol.h $(XPAD)/xpad.h
 
 all: dist/TTQUAKE.TOS
 
@@ -92,6 +96,10 @@ dist/TTQUAKE.TOS: $(OBJ)
 	$(CC) $(CFLAGS) -o $@ $(OBJ) -lm
 
 build/%.o: src/%.c $(HDR) Makefile
+	mkdir -p build
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+build/xpad.o: $(XPAD)/xpad.c $(XPAD)/xpad.h Makefile
 	mkdir -p build
 	$(CC) $(CFLAGS) -c -o $@ $<
 

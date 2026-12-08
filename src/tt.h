@@ -50,10 +50,19 @@ void TT_Restore (void);
 
 /* vid_tt.c (and its part in vid.h) */
 void VID_TT_Restore (void);
+void VID_TT_Box (const char *title, const char *text, int done);	/* of 256 */
 
 /* in_tt.c */
 void IN_TT_Restore (void);
 void IN_TT_SendKeyEvents (void);
+
+/* in_pad_tt.c: joystick 1, and gamepads through Xpad. IN_PadFind runs in
+ * user mode, before the game goes into supervisor mode. */
+void IN_PadFind (void);
+void IN_PadInit (void);
+void IN_PadJoystick (int data);
+void IN_PadFrame (void);
+void IN_PadMove (usercmd_t *cmd);
 
 /* snd_tt.c */
 void SND_TT_Restore (void);

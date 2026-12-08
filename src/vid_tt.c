@@ -816,6 +816,83 @@ void VID_Update (vrect_t *rects)
 
 /*
 ================
+VID_TT_Box
+
+While the level goes to the SidecarT, which takes tens of seconds with
+nothing else moving: a box under the loading plaque, a title, a line of
+text and a bar done/256 full, straight onto the page on screen; with no
+title, only the text and the bar again. The canvas is left as it is, and
+the box's rows are drawn again when the game draws.
+================
+*/
+#define BOX_X		16
+#define BOX_W		288
+#define BOX_Y		112		// the plaque is on rows 84 to 107
+#define BOX_H		37
+#define BOX_FRAME	6		// Quake's palette: a grey
+#define BOX_EMPTY	2		// a darker one
+#define BOX_FULL	108		// an orange
+
+extern byte *draw_chars;
+
+// a line of 8x8 characters, centred in the box: row y of them
+static void box_line (const char *s, int y, int gold)
+{
+	const byte *src;
+	byte *o;
+	int len = strlen (s), x, i, c;
+
+	if (len > BOX_W / 8)
+		len = BOX_W / 8;
+	o = compose + (BOX_W - len * 8) / 2;
+	for (x = 0; x < len; x++, o += 8)
+	{
+		c = (byte)s[x] | gold;
+		src = draw_chars + ((c >> 4) << 10) + ((c & 15) << 3) + (y << 7);
+		for (i = 0; i < 8; i++)
+			if (src[i])
+				o[i] = src[i];
+	}
+}
+
+void VID_TT_Box (const char *title, const char *text, int done)
+{
+	byte *dst;
+	int y, y1, fill;
+
+	if (!mode_set)
+		return;
+	if (done < 0)
+		done = 0;
+	if (done > 256)
+		done = 256;
+	fill = (BOX_W - 10) * done >> 8;
+	y = title ? 0 : 14;
+	y1 = title ? BOX_H : 34;
+	dst = page[shown] + (BOX_Y + y) * row_bytes + BOX_X;
+	for ( ; y < y1; y++, dst += row_bytes)
+	{
+		memset (compose, 0, BOX_W);
+		if (y >= 3 && y < 11)
+			box_line (title, y - 3, 128);
+		else if (y >= 14 && y < 22)
+			box_line (text, y - 14, 0);
+		else if (y >= 26 && y < 34)
+		{
+			memset (compose + 4, BOX_FRAME, BOX_W - 8);
+			if (y > 26 && y < 33)
+			{
+				memset (compose + 5, BOX_EMPTY, BOX_W - 10);
+				memset (compose + 5, BOX_FULL, fill);
+			}
+		}
+		c2p_full (compose, CANVAS_W, dst, BOX_W >> 4, 1);
+		rowdirty[BOX_Y + y] |= DIRTY_PAGES;
+	}
+}
+
+/*
+================
 D_BeginDirectRect, D_EndDirectRect
 
 The loading disc: not drawn

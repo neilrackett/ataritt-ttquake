@@ -29,6 +29,7 @@ rewritten does one or more of these:
 | `src/sys_tt.c` | files, time, memory, the command line and the main loop, on TOS |
 | `src/vid_tt.c` | the screen: TT low or a Falcon's 320x240, the canvas and the 3D view |
 | `src/in_tt.c` | the keyboard, mouse and joystick, from the IKBD |
+| `src/in_pad_tt.c` | the joystick, and gamepads through Xpad |
 | `src/snd_tt.c` | DMA sound, and a Falcon's crossbar |
 | `src/c2p_tt.S` | chunky to planar conversion |
 | `src/d_polyse_tt.S` | the models' triangles: their left edges and spans |
@@ -43,6 +44,7 @@ rewritten does one or more of these:
 | `src/sc_pack_tt.c` | a level's pack for the SidecarT |
 | `src/sc_cart_tt.S` | the SidecarT's commands, and copying its view to the screen |
 | `sidecart/` | the SidecarT's firmware (its [README](../sidecart/README.md)) |
+| `lib/xpad/` | [Xpad](https://github.com/neilrackett/atarist-xpad), a submodule: `xpad.c` finds and reads a gamepad provider's block |
 
 ## The screen
 
@@ -245,6 +247,9 @@ would play what was left in the buffer from its last time round. So the
 mixer keeps ahead by a quarter more than the longest recent wait between
 its updates, and a 32nd of a second (`snd_dma.c`).
 
+On a TT, `main` turns the internal speaker off (the PSG's port A, bit 6),
+and `TT_Restore` turns it on again at the end if it was on.
+
 ## Memory
 
 The program and Quake's hunk go in the larger of TT-RAM and what the two
@@ -307,7 +312,11 @@ On the TT:
   faces, vertices, edges and marks, and makes the faces as
   `Mod_LoadFaces` does, compactly, at the top of the hunk, and each pass
   reads the light, the textures' pixels and the skins through an 8 KB
-  window. It is all freed once the pack is made.
+  window. It is all freed once the pack is made. As that takes a while,
+  with nothing else on the screen moving, a box under the loading plaque
+  says which step it is on, and a bar how far it has got (`VID_TT_Box`,
+  drawn straight onto the page on screen, twice a second: ten times a
+  second made the pack a tenth slower).
 - `SC_RenderView` takes the place of `R_RenderView`: it makes the frame's
   records, and the TT draws nothing.
 - `VID_Update` copies the frame the cartridge drew while the TT ran the
@@ -325,7 +334,26 @@ instead.
 TOS's IKBD handler is replaced with one that reads the IKBD's packets
 (`in_tt.c`), as it is the only way to see a key let go. It keeps keys and
 buttons in a ring and adds up the mouse's moves, and hands them to Quake
-each frame. A joystick in port 1 acts as the arrow keys and Control.
+each frame.
+
+A gamepad comes through Xpad: a provider publishes its pads' state in a
+block that the cookie jar points at, and `in_pad_tt.c` reads it each
+frame (`xpad_find` in `main`, before the game goes into supervisor mode,
+and `xpad_read`). As TTQuake reads the IKBD itself, a provider's joystick
+and mouse injection never reaches it. The pad's buttons press the keys of
+Quake's own controls (`Key_Event`), so the player's bindings move them;
+in the menus, they press the keys the menus take, `y` and `n` to a
+question (`M_Asking`, or `key_count` below 0 for `SCR_ModalMessage`). A
+button lets go of the key it pressed, even if the menu opened or closed
+meanwhile, and two buttons on one key press it once. In play an analogue
+left stick moves and strafes, and the right one turns and looks, in
+`IN_Move`; the d-pad bits a provider folds from a pushed left stick are
+left out there, so the stick doesn't turn as well. At three frames a
+second, a quick press would come and go between two frames, so the pad
+is also read at the renderer's extra updates (`S_ExtraUpdate`,
+`IN_Accumulate`), and a button seen down there and up at the frame is
+pressed and let go. The joystick in port 1 counts as a pad with one
+button, south: its packets come in order with the keys.
 
 ## A bug of GCC's
 

@@ -237,6 +237,14 @@ void M_DrawTextBox (int x, int y, int width, int lines)
 
 int m_save_demonum;
 
+#ifdef TTQUAKE
+// TTQuake: whether the menu asks a question, for the gamepad's y and n
+qboolean M_Asking (void)
+{
+	return m_state == m_quit;
+}
+#endif
+
 /*
 ================
 M_ToggleMenu_f

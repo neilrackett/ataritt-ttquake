@@ -32,3 +32,8 @@ void IN_Move (usercmd_t *cmd);
 void IN_ClearStates (void);
 // restores all button and position states to defaults
 
+#ifdef TTQUAKE
+void IN_Accumulate (void);
+// the gamepad's buttons, between frames (in_pad_tt.c)
+#endif
+

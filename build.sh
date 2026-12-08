@@ -7,13 +7,15 @@
 # Builds TTQuake into dist, the folder to copy to the TT: TTQUAKE.TOS and,
 # in its ID1 folder, the shareware episode's PAK0.PAK.
 #
-#   1. Fetches quake106.zip, id Software's shareware Quake 1.06 for DOS,
+#   1. Checks out the Xpad submodule (lib/xpad), for gamepads, if it isn't
+#      there yet.
+#   2. Fetches quake106.zip, id Software's shareware Quake 1.06 for DOS,
 #      into tmp/dl-quake, unless ZIP names a copy or one is there already.
 #      Its SHA-256 is checked first; nothing in it runs.
-#   2. Unpacks PAK0.PAK from it (resource.1, an LHA archive) into tmp/ID1,
+#   3. Unpacks PAK0.PAK from it (resource.1, an LHA archive) into tmp/ID1,
 #      where the test scripts find it, if that is not done yet, and copies
 #      it into dist/ID1.
-#   3. Compiles TTQUAKE.TOS with the gcc 13 mintelf cross compiler: make
+#   4. Compiles TTQUAKE.TOS with the gcc 13 mintelf cross compiler: make
 #      runs it through stcmd (atarist-toolkit-docker), or straight from the
 #      PATH when m68k-atari-mintelf-gcc is on it.
 #
@@ -28,6 +30,8 @@ MIRRORS=(
   https://ftp.gwdg.de/pub/misc/ftp.idsoftware.com/idstuff/quake/quake106.zip
   https://www.mirrorservice.org/sites/ftp.idsoftware.com/idstuff/quake/quake106.zip
 )
+
+[ -f "$HERE/lib/xpad/src/xpad.c" ] || (cd "$HERE" && git submodule update --init lib/xpad)
 
 sha() { shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1 || sha256sum "$1" | cut -d' ' -f1; }
 

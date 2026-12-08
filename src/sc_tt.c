@@ -156,11 +156,14 @@ static int SC_Ask (long cmd, long d3, long d4, int seconds)
 	{
 		t = SC_Ticks ();
 		while (STATUS[MD_ST_ANSWER] != sc_ask)
+		{
 			if (SC_Ticks () - t > 200 * seconds)
 			{
 				rc = -1;
 				break;
 			}
+			SC_PackWaiting ();
+		}
 	}
 	SC_BusEnd ();
 	return rc;
@@ -367,12 +370,15 @@ int SC_PackSend (const void *buf, int bytes, unsigned long offset,
 	SC_BusBegin ();
 	t = SC_Ticks ();
 	while (SC_Status32 (MD_ST_PACK_DONE) < offset)
+	{
 		if (STATUS[MD_ST_PACK_STATE] != MD_PACK_WRITING ||
 				SC_Ticks () - t > 400)
 		{
 			SC_BusEnd ();
 			return -1;
 		}
+		SC_PackWaiting ();
+	}
 	if (SC_Command (MD_CMD_PACK_DATA, buf, bytes, offset, id, bytes))
 	{
 		SC_BusEnd ();

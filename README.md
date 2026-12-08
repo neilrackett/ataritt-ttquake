@@ -1,4 +1,4 @@
-# TTQuake
+# TTQuake with Quake Accelerator
 
 <img src="./docs/images/ttquake.png" alt="TTQuake playing the Necropolis, the shareware episode's third level, in TT low resolution" width="640" height="480"/>
 
@@ -8,14 +8,12 @@ Quake for the Atari TT & Falcon, by [Neil Rackett](https://neilrackett.com/atari
 
 Quake, the 1996 first-person shooter, on an Atari TT!
 
-TTQuake is id Software's Quake for the TT030. It plays the single player
-shareware episode.
+TTQuake is the full single player shareware episode of id Software's Quake for
+the Atari TT030 with optional Quake Accelerator for [SidecarTridge Multi-device](https://store.sidecartridge.com/products/sidecartridge-multi-device).
 
-A TT is not quite as fast as the Pentium PCs Quake was written for, so it's
-been optimised for the 68030, and a few things were left out so it can play
-the whole episode: the start map and the eight levels, with their monsters,
-weapons and sound, and we've added an optional Quake Accelerator for
-[SidecarTridge Multi-device](https://store.sidecartridge.com/products/sidecartridge-multi-device) to really make it fly!
+A TT is not quite as fast as the Pentium PCs Quake was created for, so it's
+been optimised for the 68030 to enable you to play the whole episode: the start
+map and the eight levels, including all the monsters, weapons and sound.
 
 - [Playing](docs/playing.md): what it plays and leaves out, controls,
   settings, and running it on a TT
@@ -41,24 +39,26 @@ To try it first, `make play` plays it in [Hatari](https://www.hatari-emu.org).
 
 ## Controls
 
-Quake's own keys, with the TT's keyboard, mouse and a joystick in port 1:
+Supports keyboard, mouse, joystick or a [Xpad](https://neilrackett.com/atarist/atarist-xpad) controller:
 
-| Input                                     | Action                                             |
-| ----------------------------------------- | -------------------------------------------------- |
-| Up and down, joystick forward and back    | Move forward and back                              |
-| Left and right, joystick left and right   | Turn                                               |
-| `,` and `.`                               | Strafe left and right                              |
-| Alt                                       | Strafe while held                                  |
-| Shift                                     | Run                                                |
-| Control, left mouse button, joystick fire | Fire                                               |
-| Right mouse button                        | Move forward                                       |
-| Space, Return                             | Jump                                               |
-| `1` to `8`, `/`                           | Choose a weapon, or the next                       |
-| Tab                                       | Scores                                             |
-| Esc                                       | Menu                                               |
-| `-` and `=`                               | Make the view smaller or larger: smaller is faster |
+| Input                                     | Gamepad                      | Action                                             |
+| ----------------------------------------- | ---------------------------- | -------------------------------------------------- |
+| Up and down, joystick forward and back    | Left stick, d-pad            | Move forward and back                              |
+| Left and right, joystick left and right   | Right stick, d-pad           | Turn                                               |
+| `,` and `.`                               | Left stick, shoulder buttons | Strafe left and right                              |
+| Alt                                       | West                         | Strafe while held                                  |
+| Shift                                     | Left trigger                 | Run                                                |
+| Control, left mouse button, joystick fire | South, right trigger         | Fire                                               |
+| Right mouse button                        |                              | Move forward                                       |
+| Space, Return                             | East                         | Jump                                               |
+| `1` to `8`, `/`                           | North (the next)             | Choose a weapon, or the next                       |
+| Tab                                       | Select                       | Scores                                             |
+| Esc                                       | Start                        | Menu                                               |
+| `-` and `=`                               |                              | Make the view smaller or larger: smaller is faster |
 
-See [Playing](docs/playing.md) for the rest.
+Gamepads work through any [Xpad](https://github.com/neilrackett/atarist-xpad)
+provider, such as COMpad or MD/Sidepad. See [Playing](docs/playing.md) for
+the rest.
 
 ## System requirements
 
@@ -79,7 +79,8 @@ A [SidecarTridge Multi-device](https://sidecartridge.com) with
    whose `stcmd` carries the gcc 13 `m68k-atari-mintelf` cross compiler,
    and `curl`, `unzip` and `lha`
 1. Open the command line and navigate to the project directory
-1. Run `./build.sh` to fetch the shareware data and compile the game
+1. Run `./build.sh` to fetch Xpad (a submodule) and the shareware data,
+   and compile the game
 1. `TTQUAKE.TOS` and its `ID1` folder will be created in `dist`
 
 `stcmd make` compiles the program alone, into `dist/TTQUAKE.TOS`.
@@ -92,6 +93,7 @@ A [SidecarTridge Multi-device](https://sidecartridge.com) with
   plays
 - [awinquake](https://aminet.net/package/game/shoot/awinquake_src) by
   Peter McGavin, an earlier port to the 68k Amiga, as a reference
+- [Xpad](https://github.com/neilrackett/atarist-xpad), for gamepads
 
 TTQuake is not affiliated with or endorsed by id Software, whose name, game
 and data are the copyright and trademarks of their respective owners. No
@@ -102,3 +104,6 @@ own release.
 
 Released under [GNU General Public License v3.0 or later](LICENSE). id
 Software's source code is GPL-2.0-or-later.
+
+Controller input via Xpad, Copyright (c) 2026 Neil Rackett,
+BSD-2-Clause. See [its licence](https://github.com/neilrackett/atarist-xpad/blob/v1.1.12/LICENSE).
