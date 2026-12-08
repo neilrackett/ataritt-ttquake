@@ -375,7 +375,7 @@ static const uint8_t *rd_fill(rd_t *r, uint32_t ofs, uint32_t n,
     r->at = ofs;
     r->n = r->len - ofs < fill ? r->len - ofs : fill;
     if (!load(r->pak, r->base + ofs, r->buf, r->n))
-      fail("couldn't read its SD card");
+      fail("couldn't read SD card");
   }
   return r->buf + (ofs - r->at);
 }
@@ -393,7 +393,7 @@ static const uint8_t *rd_one(rd_t *r, uint32_t ofs, uint32_t n) {
 /* n bytes at ofs, straight into dst */
 static void rd_into(const rd_t *r, uint32_t ofs, void *dst, uint32_t n) {
   if (ofs > r->len || n > r->len - ofs) damaged();
-  if (!load(r->pak, r->base + ofs, dst, n)) fail("couldn't read its SD card");
+  if (!load(r->pak, r->base + ofs, dst, n)) fail("couldn't read SD card");
 }
 
 static uint32_t rd_u32(rd_t *r, uint32_t ofs) { return md_le32(rd(r, ofs, 4)); }
@@ -420,7 +420,7 @@ static void wr_open(wr_t *w) {
 
 static void wr_flush(wr_t *w) {
   if (w->n && !md_sd_tmp_write(w->buf, w->n))
-    fail("couldn't write to its SD card");
+    fail("couldn't write to SD card");
   s_tmpend += w->n;
   w->n = 0;
 }
@@ -1431,7 +1431,7 @@ static void make_skin(const model_t *m, uint32_t ofs) {
   uint8_t *row = need(&s_w, 512);
   uint16_t *count = need(&s_w, 256 * sizeof(*count));
   if (!md_sd_read(m->pak, m->base + ofs, src, w * h))
-    fail("couldn't read its SD card");
+    fail("couldn't read SD card");
   const int bg = skin_background(src, w, h, count);
   for (unsigned y = 0; y < sh; y++) {
     const uint8_t *p = src + (y << s_skinshift) * w;
@@ -1777,7 +1777,7 @@ static void build(void) {
   s_work = 0;
   s_worktotal = 0;
   show(MD_PS_READING, 0);
-  if (!md_sd_tmp_open()) fail("couldn't write to its SD card");
+  if (!md_sd_tmp_open()) fail("couldn't write to SD card");
 
   /* pass 1 */
   s_numtex = 0;
@@ -1827,7 +1827,7 @@ static void build(void) {
   make();
   if (s_pos != s_size) fail("the level came out the wrong size");
   s_err = md_pack_end();
-  if (s_err) fail("the level didn't go into its flash whole");
+  if (s_err) fail("the level didn't go into flash whole");
   const uint32_t t2 = time_us_32();
   DPRINTF("LEVEL %08lx: %lu bytes, read in %lu ms, packed in %lu ms\n",
           (unsigned long)s_id, (unsigned long)s_size,
@@ -1847,20 +1847,20 @@ uint16_t md_build_level(const uint16_t *req, uint32_t words) {
     return MD_ERR_BAD_CMD;
   }
   if (!md_sd_paks_ok()) {
-    md_main_result(MD_NAME ": the paks aren't on its card");
+    md_main_result(MD_NAME ": the paks aren't on SD card");
     return MD_ERR_NO_PAK;
   }
   md_sd_cache_stamp(key(req, words));
 
   /* the flash holds it, or the card does */
   if (md_pack_id() == s_id && md_pack_check() == s_check) {
-    say("in its flash already");
+    say("in flash already");
     return 0;
   }
   show(MD_PS_LOADING, 0);
   if (md_sd_pack_load(s_id, s_check, card_progress)) {
     md_sd_close();
-    say("from its card");
+    say("from SD card");
     return 0;
   }
 

@@ -442,8 +442,8 @@ first.
   hashes the firmware's version, the paks' sizes and directories, and the
   request; `STAMP.TXT` holds the same hash without the request, and
   another empties the folder, so a new firmware, or a pak copied, clears
-  the packs that can't be used. `scinfo`'s result says `made`, `from its
-  card` or `in its flash already`.
+  the packs that can't be used. `scinfo`'s result says `made`, `from SD
+  card` or `in flash already`.
 - **The paks' copy** (`SC_Start`, in `main`): in user mode, before the
   hunk is planned, through 16 KB of GEMDOS memory; each 2 KB command goes
   through `Supexec`, as do HELLO and the waits. The TT stays at most

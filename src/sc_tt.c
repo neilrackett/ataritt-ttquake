@@ -632,8 +632,8 @@ THE LEVEL
 
 /* the box's text for each MD_PS_* */
 static const char	*sc_steps[] = {"Looking for the level", "Reading the level",
-		"Making room in its flash", "Packing the level",
-		"Loading the level from its card", "Saving the level to its card"};
+		"Making room in flash", "Packing the level",
+		"Loading the level from SD card", "Saving the level to SD card"};
 
 /*
 ================

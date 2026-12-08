@@ -103,7 +103,7 @@ The console says what it gave up, for example:
 SidecarT: maps/e1m3.bsp, 991 KB, light in 4 bits, no mip 1 in 10 of 73 textures, made in ... s
 ```
 
-In place of `made`, `from its card` or `in its flash already` says where
+In place of `made`, `from SD card` or `in flash already` says where
 it found the pack. If a level still won't fit, or a file it needs isn't
 in `PAK0.PAK` (as a mod's loose file isn't), the TT draws that level and
 tries the Multi-device again at the next. With less memory, the game

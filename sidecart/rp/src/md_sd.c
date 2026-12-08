@@ -280,7 +280,7 @@ void md_sd_copy(uint32_t offset, uint32_t size, unsigned pak,
     }
     s_copy = file_open(COPY_TMP, FA_WRITE | FA_CREATE_ALWAYS);
     if (!s_copy) {
-      copy_fail("can't write to its SD card");
+      copy_fail("can't write to SD card");
       return;
     }
     s_copy_pak = pak;
@@ -296,7 +296,7 @@ void md_sd_copy(uint32_t offset, uint32_t size, unsigned pak,
   md_get_bytes(buf, words, len);
   const FRESULT fr = f_write(s_copy, buf, len, &bw);
   if (fr != FR_OK || bw != len) {
-    copy_fail(fr == FR_OK ? "SD card full" : "its SD card failed");
+    copy_fail(fr == FR_OK ? "SD card full" : "SD card failed");
     return;
   }
   s_copy_done += len;
