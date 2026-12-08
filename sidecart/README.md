@@ -1,7 +1,7 @@
-# TTQUAKE Accelerator
+# Quake Accelerator
 
 Microfirmware for the [SidecarTridge Multi-device](https://sidecartridge.com)
-that draws TTQUAKE's 3D view. In the source it goes by MD/QUAKE for short.
+that draws TTQuake's 3D view. In the source it goes by MD/Quake for short.
 
 The TT keeps running the game: the server and the QuakeC, the client, the
 sound, the status bar, menus and console, and the keyboard and mouse. Each
@@ -26,20 +26,20 @@ the card needs nothing but the firmware.
 1. Build the firmware (`make -C sidecart build`, below), or take
    `<uuid>.uf2` and `<uuid>.json` from `dist/`, and copy both into `/apps`
    on the Multi-device's microSD card.
-2. On the Booster screen, press Esc for the app list and select TTQUAKE
+2. On the Booster screen, press Esc for the app list and select TTQuake
    Accelerator. The TT restarts and prints this as it boots, or
-   `TTQUAKE Accelerator not responding` in place of the first line if the
+   `Quake Accelerator not responding` in place of the first line if the
    firmware isn't running:
 
    ```
-   TTQUAKE Accelerator <version> ready
+   Quake Accelerator <version> ready
    GPLv3 (c)2026 Neil Rackett
 
    Run TTQUAKE.TOS from GEM Desktop
    ```
 
 3. Run `TTQUAKE.TOS` as usual. Its console says
-   `SidecarT: TTQUAKE Accelerator <version> draws the view` when it will
+   `SidecarT: Quake Accelerator <version> draws the view` when it will
    use the Multi-device, or why it won't, such as `SidecarT: none` or
    `SidecarT: no answer to HELLO`.
 
@@ -124,7 +124,7 @@ Put these words in `ARGS.TXT` beside `TTQUAKE.TOS`, to log the console to
 
 `-condebug +sc_stats 1` alone logs a game as you play it. In the log:
 
-- `SidecarT: TTQUAKE Accelerator <version> draws the view`: it was found.
+- `SidecarT: Quake Accelerator <version> draws the view`: it was found.
 - `SidecarT: maps/e1m3.bsp, 991 KB, ... sent in 19.6 s`: the level's
   pack, and how long it took to make and send.
 - Every 100 frames, `SidecarT: 100 frames in ... ms; ... ms waiting,
@@ -236,7 +236,7 @@ emu/emumd/tools/mdfw build    # build/ttquake-accelerator.mdfw
 emu/emumd/tools/mdfw run      # dist/TTQUAKE.TOS on a TT
 ```
 
-From the repository's root, `make emu` builds TTQUAKE and the firmware
+From the repository's root, `make emu` builds TTQuake and the firmware
 and plays it with them, as `make play` does, and `make emutest` runs a
 test script (see [Testing](../docs/testing.md#a-sidecart)):
 
@@ -254,4 +254,4 @@ The firmware is GPL-3.0-or-later (see `../LICENSE`); it includes code from
 the ROTT Accelerator, md-doom and the SidecarTridge microfirmware
 templates. The renderer in `rp/src/quake/` is based on id Software's
 Quake, which is GPL-2.0-or-later, and the protocol header is
-GPL-2.0-or-later, as TTQUAKE's id code includes it.
+GPL-2.0-or-later, as TTQuake's id code includes it.

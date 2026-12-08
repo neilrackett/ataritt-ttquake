@@ -9,7 +9,7 @@
 
 /*
  * Particles: made here from the effects the TT asks for (MD_REC_PARTS),
- * moved and drawn each frame, as id's r_part.c. As TTQUAKE's r_particles,
+ * moved and drawn each frame, as id's r_part.c. As TTQuake's r_particles,
  * an effect keeps one particle in r_refdef.partskip (0, none), and a
  * trail spaces its particles that many times as far apart.
  */

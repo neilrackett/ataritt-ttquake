@@ -364,7 +364,7 @@ void CL_TimeDemo_f (void)
 	cls.td_startframe = host_framecount;
 	cls.td_lastframe = -1;		// get a new message this frame
 #ifdef TTQUAKE
-	// TTQUAKE: the random numbers start afresh, so that every build scatters
+	// TTQuake: the random numbers start afresh, so that every build scatters
 	// the same particles: until the command line runs, Host_Frame draws one
 	// for each time round the main loop, as often as the build's speed has it
 	srand (1);

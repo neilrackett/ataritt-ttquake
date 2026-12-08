@@ -465,7 +465,7 @@ R_LeadingEdge
 ==============
 R_BmodelInFront
 
-TTQUAKE: R_LeadingEdge's 1/z test for two brush models' surfaces in the same
+TTQuake: R_LeadingEdge's 1/z test for two brush models' surfaces in the same
 leaf, out of line, so that R_LeadingEdge itself keeps no FPU registers
 ==============
 */
@@ -628,7 +628,7 @@ gotposition:
 ==============
 R_GenerateSpans
 
-TTQUAKE: in r_edge_tt.S, unless TT_CEDGE
+TTQuake: in r_edge_tt.S, unless TT_CEDGE
 ==============
 */
 #if !defined(TTQUAKE) || defined(TT_CEDGE)

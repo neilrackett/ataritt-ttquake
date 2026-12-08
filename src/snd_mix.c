@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -347,7 +347,7 @@ void SND_InitScaletable (void)
 	int		i, j;
 	
 #ifdef TTQUAKE
-	// TTQUAKE: with the volume in, so the mix needs no multiply
+	// TTQuake: with the volume in, so the mix needs no multiply
 	snd_tablevolume = volume.value;
 	for (i=0 ; i<32 ; i++)
 		for (j=0 ; j<256 ; j++)
@@ -419,7 +419,7 @@ void SND_PaintChannelFrom16 (channel_t *ch, sfxcache_t *sc, int count)
 
 #ifdef TTQUAKE
 /*
- * TTQUAKE's mixer. The TT plays one channel, 8-bit and signed, so each
+ * TTQuake's mixer. The TT plays one channel, 8-bit and signed, so each
  * sound is mixed once, at the mean of its two sides' volumes, into
  * paintbuffer taken as a run of ints. A sound that loops paints on from
  * where its last pass ended (id's painted each pass from the buffer's

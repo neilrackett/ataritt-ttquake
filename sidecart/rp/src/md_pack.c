@@ -5,7 +5,7 @@
  * File: md_pack.c
  * Description: The level pack in flash (see md_pack.h), after the ROTT
  *              Accelerator's md_pack.c, which built its packs itself from
- *              the SD card; here TTQUAKE sends each pack whole.
+ *              the SD card; here TTQuake sends each pack whole.
  *
  * PACK_BEGIN erases the flash the pack needs, a 64 KB block at a time
  * with the interrupts back on between blocks, so the ROM3 interrupt can

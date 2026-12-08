@@ -20,6 +20,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 // Z_zone.c
 
 #include "quakedef.h"
+#ifdef TTQUAKE
+#include "tt.h"
+#endif
 
 #define	DYNAMIC_SIZE	0xc000
 
@@ -811,8 +814,9 @@ Cache_Init
 ============
 Cache_Mem_f
 
-ttmem: what the hunk holds, low and high, and what the cache does; with
-"all", each of the hunk's allocations and the cache's entries too
+ttmem: what the hunk holds, low and high, what the cache does, and how
+deep the game's stack has been; with "all", each of the hunk's
+allocations and the cache's entries too
 ============
 */
 static void Cache_Mem_f (void)
@@ -833,6 +837,7 @@ static void Cache_Mem_f (void)
 	Con_Printf ("ttmem: hunk %i, low %i, high %i, cache %i in %i, free %i\n",
 		hunk_size, hunk_low_used, hunk_high_used, sum, n,
 		hunk_size - hunk_low_used - hunk_high_used - sum);
+	Con_Printf ("ttmem: stack %li of %li\n", TT_StackUsed (), GAME_STACK);
 }
 #endif
 

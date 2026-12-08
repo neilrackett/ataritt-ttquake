@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Neil Rackett
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# TTQUAKE: Quake for the Atari TT.
+# TTQuake: Quake for the Atari TT.
 #
 #   make           dist/TTQUAKE.TOS
 #   make clean     removes build/ and the program (not the game data)

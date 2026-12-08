@@ -8,7 +8,7 @@
  */
 
 /*
- * TTQUAKE's input: the keyboard, mouse and a joystick in port 1, read from
+ * TTQuake's input: the keyboard, mouse and a joystick in port 1, read from
  * the IKBD. TOS's ikbdsys vector is replaced with a packet parser (after
  * STDL's, src/event.c), the only way to see a key let go: it keeps the
  * keys in a ring and adds up the mouse's moves, and Sys_SendKeyEvents

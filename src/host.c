@@ -57,7 +57,7 @@ byte		*host_colormap;
 cvar_t	host_framerate = {"host_framerate","0"};	// set for slow motion
 cvar_t	host_speeds = {"host_speeds","0"};			// set for running times
 #ifdef TTQUAKE
-// TTQUAKE: how far the game may move on for each frame drawn, in tenths of
+// TTQuake: how far the game may move on for each frame drawn, in tenths of
 // a second (Host_FilterTime): below 10 frames a second, 1 plays in slow
 // motion, as id's Quake does, and 2 to 4 nearer real time, in steps of a
 // tenth (Host_ServerFrame), with fewer frames, as each step costs the
@@ -524,7 +524,7 @@ qboolean Host_FilterTime (float time)
 	else
 	{	// don't allow really long or short frames
 #ifdef TTQUAKE
-		// TTQUAKE: up to host_maxsteps tenths
+		// TTQuake: up to host_maxsteps tenths
 		int		steps = (int)host_maxsteps.value;
 
 		if (steps < 1)
@@ -620,7 +620,7 @@ void Host_ServerFrame (void)
 
 #elif defined(TTQUAKE)
 
-// TTQUAKE: a frame of more than a tenth of a second (host_maxsteps) runs the
+// TTQuake: a frame of more than a tenth of a second (host_maxsteps) runs the
 // game in steps of a tenth, and the rest, each as a frame of id's would, as
 // FPS_20 did in twentieths; then one message to the client
 void Host_ServerFrame (void)
@@ -706,7 +706,7 @@ void _Host_Frame (float time)
 
 // keep the random time dependent
 #ifdef TTQUAKE
-	// TTQUAKE: but not with host_framerate set, as the benchmarks set it:
+	// TTQuake: but not with host_framerate set, as the benchmarks set it:
 	// then every build plays the same game, however fast it runs
 	if (!host_framerate.value)
 		rand ();

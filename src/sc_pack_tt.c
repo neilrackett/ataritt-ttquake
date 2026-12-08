@@ -4,7 +4,7 @@
  */
 
 /*
- * TTQUAKE with a SidecarT: the level's pack, built from what the client
+ * TTQuake with a SidecarT: the level's pack, built from what the client
  * has loaded, for the cartridge to draw from (quake_md_protocol.h).
  *
  * The pack is made three times over, each the same bytes in the same

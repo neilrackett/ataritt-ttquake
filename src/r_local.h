@@ -96,7 +96,7 @@ typedef struct clipplane_s
 	byte		leftedge;
 	byte		rightedge;
 #ifdef TTQUAKE
-	byte		index;		// TTQUAKE: which of view_clipplanes it is
+	byte		index;		// TTQuake: which of view_clipplanes it is
 	byte		reserved[1];
 #else
 	byte		reserved[2];
@@ -336,7 +336,7 @@ typedef struct
 #define ICLIP_MARGIN	(4 << ICLIP_SHIFT)
 extern iclipplane_t	r_iclipplanes[4];
 void R_IntClipPlanes (void);
-// TTQUAKE: a brush model that doesn't turn moves only the frustum's
+// TTQuake: a brush model that doesn't turn moves only the frustum's
 // distances (R_FrustumDists); R_RecursiveClipBPoly's planes are good for
 // one brush model, r_bstamp
 void R_FrustumDists (void);

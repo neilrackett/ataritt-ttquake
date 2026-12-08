@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the MD/QUAKE cartridge stub and embed it in the RP firmware as
+# Build the MD/Quake cartridge stub and embed it in the RP firmware as
 # rp/src/include/target_firmware.h.
 # Copyright (C) 2026 Neil Rackett
 # SPDX-License-Identifier: GPL-3.0-or-later

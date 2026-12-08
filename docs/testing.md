@@ -1,4 +1,4 @@
-# Testing TTQUAKE
+# Testing TTQuake
 
 `make test TEST=tests/SCRIPT.txt` builds, then runs
 `tools/test_hatari.sh SCRIPT tests/SCRIPT.txt`. That runs `TTQUAKE.TOS`
@@ -25,13 +25,16 @@ second, that the game quit, or an error (or `UNTIL`, a pattern for
 - `CLOCK`, `TTRAM` and `STRAM` set the CPU's MHz and the RAM, as for
   `make play`; `TOS` names the TOS image, and `DATA` the folder that holds
   `ID1`.
+- `MACHINE=falcon` runs it on a Falcon, with `MONITOR` and `FPU`, as for
+  `make play`. A Falcon's `shots` compare with a TT's: `ttshot` writes
+  its pictures in the same form.
 - `MDFW` names a SidecarT's firmware built for EmuMD
   (`sidecart/build/ttquake-accelerator.mdfw`): the run is in EmuMD's
   Hatari, with the firmware drawing the view (below).
 
 ## Scripts
 
-A script is TTQUAKE's command line, one or more words a line, as Quake
+A script is TTQuake's command line, one or more words a line, as Quake
 takes it: `-condebug` logs the console, and `+` runs a console command
 once the game is up. Lines starting `#` are comments. A `.cfg` file with
 the same name beside the script becomes `ID1/AUTOEXEC.CFG` for the run,
@@ -47,15 +50,15 @@ for commands that must come one after another, with `wait` between them.
 | `menus` | opens each menu over E1M1 and takes a screenshot of it |
 | `levels` | takes screenshots of view sizes 120 and 70, the console over the game, E1M2 after `changelevel`, and E1M2 again after `kill` |
 
-## TTQUAKE's commands
+## TTQuake's commands
 
-Beside Quake's own console commands, TTQUAKE has these for testing:
+Beside Quake's own console commands, TTQuake has these for testing:
 
 | Command | What it does |
 | --- | --- |
 | `ttshot` | saves the screen on show and the palette as `SHOTnn.RAW`, beside the program; the test script turns them into PNGs (`tools/raw2png.py`) |
 | `ttbench FRAMES [quit]` | once the console has gone, plays FRAMES frames, walking forward for 20 and turning right for 9, round and round, and logs the frames a second; with `quit`, quits after |
-| `ttmem [all]` | logs the hunk's size, what its low and high ends hold, what the cache holds and what is free; with `all`, every block and cache entry |
+| `ttmem [all]` | logs the hunk's size, what its low and high ends hold, what the cache holds and what is free, and the most of the game's stack used so far; with `all`, every block and cache entry |
 
 ## Checking the drawing
 
@@ -104,7 +107,7 @@ and its cost disappears into the caller's.
 
 ## A SidecarT
 
-`make emutest` builds TTQUAKE and the firmware for EmuMD, and runs a test
+`make emutest` builds TTQuake and the firmware for EmuMD, and runs a test
 with it, in `tmp/runs/sc` and the script's name (`NAME` for another);
 `make emu` plays it in a window, as `make play` does. EmuMD's Hatari must
 be built first, once (`sidecart/emu/emumd/tools/mdfw hatari`).
@@ -133,7 +136,7 @@ MDFW=$PWD/sidecart/build/ttquake-accelerator.mdfw tools/test_hatari.sh scshots t
 EmuMD's RP2040 takes no time to draw, and its flash none to write, so the
 frames a second of these runs say nothing about a real SidecarT.
 
-Two tools measured how TTQUAKE would fare with a SidecarT drawing the 3D
+Two tools measured how TTQuake would fare with a SidecarT drawing the 3D
 view, before there was one:
 
 - **A build that draws no 3D view.** `make clean` first, then
@@ -147,7 +150,7 @@ view, before there was one:
 ## Crashes
 
 A bus or address error shows in the run's `log` as a Hatari warning with
-the PC. TTQUAKE logs where `main` is at start (`program at`), so
+the PC. TTQuake logs where `main` is at start (`program at`), so
 `m68k-atari-mintelf-nm -n dist/TTQUAKE.TOS` gives the function: the PC
 less `main`'s address there, plus `main`'s address in the list. A run goes
 the same way every time, so a register that ends up wrong has the same

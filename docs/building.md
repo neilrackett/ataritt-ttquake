@@ -1,6 +1,6 @@
-# Building TTQUAKE
+# Building TTQuake
 
-TTQUAKE plays shareware Quake's data, which isn't part of this repository:
+TTQuake plays shareware Quake's data, which isn't part of this repository:
 `build.sh` downloads it from id Software's release, and compiles the game.
 
 ## What you need
@@ -11,8 +11,8 @@ TTQUAKE plays shareware Quake's data, which isn't part of this repository:
   `make` calls it directly instead.
 - `curl`, `unzip` and `lha` (on a Mac, `brew install lha`), to fetch and
   unpack the shareware data.
-- [Hatari](https://www.hatari-emu.org) and a TOS 3.06 image, only to play
-  or test it on the computer you build on.
+- [Hatari](https://www.hatari-emu.org) and a TOS 3.06 image (TOS 4.04
+  for a Falcon), only to play or test it on the computer you build on.
 
 ## Build
 
@@ -82,3 +82,8 @@ Playing and testing in Hatari need a TOS 3.06 image in `tmp/tos` (named
 2 MB of ST-RAM and 16 MB of TT-RAM, its 68030 at 16 MHz with its caches,
 and a 68882 (`tools/hatari_tt.sh`). `CLOCK`, `TTRAM` and `STRAM` change
 those.
+
+`MACHINE=falcon` runs it as a Falcon instead, with 14 MB and a 68882, on a
+VGA monitor. It needs TOS 4.04 in `tmp/tos` (`TOS 4.04 - UK.img`), or its
+path in `TOS`. `MONITOR=rgb` or `tv` changes the monitor, and `FPU=none`
+takes the FPU away, as a Falcon has none unless one was fitted.

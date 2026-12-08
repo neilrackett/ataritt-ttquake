@@ -1,5 +1,5 @@
 /* Based on GCC ARM embedded samples.
-   Modified: 2026 Neil Rackett, for the ROTT and TTQUAKE Accelerators.
+   Modified: 2026 Neil Rackett, for the ROTT and Quake Accelerators.
    Defines the following symbols for use by code:
     __exidx_start
     __exidx_end
@@ -25,10 +25,10 @@
 MEMORY
 {
     FLASH(rx) : ORIGIN = 0x10000000, LENGTH = 160k  /* App code */
-    /* MD/QUAKE: the microfirmware slot is 1152 KB (0x10000000..0x10120000,
+    /* MD/Quake: the microfirmware slot is 1152 KB (0x10000000..0x10120000,
        everything below the Booster). The firmware needs 160 KB of it; the
        level pack gets the rest: the level's BSP, light, textures and
-       models, which TTQUAKE builds from what it has loaded and sends at
+       models, which TTQuake builds from what it has loaded and sends at
        each level (md_pack.c), read in place over XIP. FLASH + PACK_FLASH
        must stay below BOOSTER_APP_FLASH at 0x10120000. */
     PACK_FLASH(rw) : ORIGIN = 0x10028000, LENGTH = 992k /* level pack */
@@ -37,7 +37,7 @@ MEMORY
 /*    FLASH(rx) : ORIGIN = 0x10000000, LENGTH = 1152k  The first 1152kb available */
     RAM(rwx) : ORIGIN =  0x20000000, LENGTH = 192k
     ROM_IN_RAM (rwx) : ORIGIN = 0x20030000, LENGTH = 64K
-    /* MD/QUAKE: two holes the protocol leaves in the cartridge window
+    /* MD/Quake: two holes the protocol leaves in the cartridge window
        (quake_md_protocol.h): after the chunky view up to the token at
        $F000, and after the result block at $F100. Ordinary SRAM the TT
        never reads, so a few buffers are parked there (MD_CART_HOLE_A/B
@@ -337,7 +337,7 @@ SECTIONS
     /* Check if data + heap + stack exceeds RAM limit */
     ASSERT(__StackLimit >= __HeapLimit, "region RAM overflowed")
 
-    /* MD/ROTT and MD/QUAKE: the heap must hold the settings at boot (gconfig_init and
+    /* MD/ROTT and MD/Quake: the heap must hold the settings at boot (gconfig_init and
        aconfig_init keep 4 KB each and briefly copy their defaults: about
        9 KB at the peak) plus FatFs's LFN buffers. Short of that, main()
        goes back to Booster on every start, so fail the link instead. */

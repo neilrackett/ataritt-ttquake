@@ -4,7 +4,7 @@
  */
 
 /*
- * TTQUAKE with a SidecarT (sc_tt.h): finding the cartridge, the frame's
+ * TTQuake with a SidecarT (sc_tt.h): finding the cartridge, the frame's
  * records, and VID_Update's side of each frame. The transport and its
  * lessons are atarist-rott's (rott/sidecart_md.c): commands retried with
  * a fresh token, waits of about a quarter of a second, the data cache off
@@ -240,7 +240,7 @@ static void SC_Info_f (void)
 ================
 SC_Init
 
-From R_Init: is there a cartridge with the TTQUAKE Accelerator, and does
+From R_Init: is there a cartridge with the Quake Accelerator, and does
 it speak this protocol?
 ================
 */
@@ -921,15 +921,15 @@ qboolean SC_WaitFrame (int w, int h)
 	return ok;
 }
 
-/* rows of the frame's planes to the screen, each row to `lines` of four
- * scanlines */
-void SC_CopyRows (unsigned char *dst, int row, int rows, int lines)
+/* rows of the frame's planes to the screen, laid out as layout says
+ * (SC_LAYOUT_*) */
+void SC_CopyRows (unsigned char *dst, int row, int rows, int layout)
 {
 	int		bytes = sc_inflight_w * 2;
 
 	SC_BusBegin ();
 	sc_copy_rows ((const volatile unsigned char *)(MD_ROM4_BASE +
-			MD_FRAME_OFFSET) + row * bytes, dst, rows, bytes, lines);
+			MD_FRAME_OFFSET) + row * bytes, dst, rows, bytes, layout);
 	SC_BusEnd ();
 }
 

@@ -1,6 +1,6 @@
 #include "include/aconfig.h"
 
-// MD/QUAKE: no folder is used (the TT sends each level); kept for the
+// MD/Quake: no folder is used (the TT sends each level); kept for the
 // Booster, which shows the settings.
 
 static const SettingsConfigEntry defaultEntries[] = {

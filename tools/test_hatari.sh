@@ -4,7 +4,7 @@
 
 # test_hatari.sh NAME TESTFILE [SECONDS]
 #
-# Runs TTQUAKE headless in Hatari as the target TT (hatari_tt.sh),
+# Runs TTQuake headless in Hatari as the target TT (hatari_tt.sh),
 # fast-forwarded, with the game data (DATA/ID1, linked, not copied) and
 # TESTFILE as its command line (ARGS.TXT; lines starting # are comments).
 # A test's commands are Quake's own, +timedemo demo1 say: give -condebug to
@@ -76,7 +76,7 @@ for i in $(seq 1 $((SECS * 2))); do
     [ -s "$R/profile.txt" ] && { sleep 2; break; }
     grep -aq "Sys_Error" "$LOG" 2>/dev/null && { sleep 1; break; }
   else
-    grep -aq "${UNTIL:-seconds .* fps\|Sys_Error\|TTQUAKE quit}" "$LOG" 2>/dev/null && { sleep 1; break; }
+    grep -aq "${UNTIL:-seconds .* fps\|Sys_Error\|TTQuake quit}" "$LOG" 2>/dev/null && { sleep 1; break; }
   fi
   sleep 0.5
 done

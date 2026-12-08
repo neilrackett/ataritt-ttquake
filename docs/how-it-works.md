@@ -1,6 +1,6 @@
-# How TTQUAKE works
+# How TTQuake works
 
-TTQUAKE is id Software's WinQuake source code, the software renderer and
+TTQuake is id Software's WinQuake source code, the software renderer and
 all, with drivers of its own for the TT, and the parts that take most of
 the 68030's time rewritten for it. The changes to id's files are inside
 `#ifdef TTQUAKE`, apart from a few that GCC 13 needed, so id's code is
@@ -27,9 +27,9 @@ rewritten does one or more of these:
 | --- | --- |
 | `src/*.c`, `src/*.h` | id's WinQuake, with the TT's changes in `#ifdef TTQUAKE` |
 | `src/sys_tt.c` | files, time, memory, the command line and the main loop, on TOS |
-| `src/vid_tt.c` | the screen: TT low, the canvas and the 3D view |
+| `src/vid_tt.c` | the screen: TT low or a Falcon's 320x240, the canvas and the 3D view |
 | `src/in_tt.c` | the keyboard, mouse and joystick, from the IKBD |
-| `src/snd_tt.c` | DMA sound |
+| `src/snd_tt.c` | DMA sound, and a Falcon's crossbar |
 | `src/c2p_tt.S` | chunky to planar conversion |
 | `src/d_polyse_tt.S` | the models' triangles: their left edges and spans |
 | `src/d_scan_tt.S` | the world's textured spans and the z buffer |
@@ -64,12 +64,30 @@ converted into planes on one of two screens in ST-RAM, which then swap.
   stays so: half the writes to ST-RAM, which the CPU reaches more slowly
   than TT-RAM.
 
+### On a Falcon
+
+The same program runs on a Falcon030 with an FPU (`sys_tt.c` reads the
+`_VDO` cookie; MiNTLib's start-up stops a machine without an FPU). Its screen is the Videl's 320x240 in 256
+colours, one line a row, which a VGA monitor doubles to 480 lines as TT
+low's are. On an RGB monitor or a TV, TOS's mode has 200 lines, and
+`vid_tt.c` opens the window to 240 by moving where the picture starts and
+ends, as STDL does. The canvas and the view go through the same
+conversion, written once for a line 640 bytes on (`c2p_full2`,
+`c2p_half4`) and once for 320 (`c2p_falcon_full`, `c2p_falcon_half`), and
+`vid_scanlines` does nothing. The palette is the Falcon's, 6 bits a colour;
+`ttshot` writes it as a TT's, and each row twice, so that its pictures
+compare with a TT's.
+
+The Falcon plays the same DMA sound as the TT, once `snd_tt.c` has
+connected the DMA to the DAC in its crossbar, as STDL and the ROTT
+Accelerator do. TTQuake puts back what the crossbar was when it quits.
+
 ## The world
 
 Quake's renderer draws the world by edges and spans: each visible face's
 edges are projected and clipped, sorted into scan lines, and each scan
 line's spans of the nearest surface drawn from the surface cache, which
-holds each face's texture with its light. TTQUAKE keeps all of that, and
+holds each face's texture with its light. TTQuake keeps all of that, and
 changes how each step is done.
 
 - **Vertices** (`r_draw.c`): each vertex is transformed and projected once
@@ -233,17 +251,20 @@ The program and Quake's hunk go in TT-RAM, the two screens and the sound
 buffer in ST-RAM. The hunk takes the largest free block. A shareware level
 takes 5 to 6 MB of it, with its sounds and models (the `ttmem` command
 shows what each part takes), so 4 MB of TT-RAM is not enough. With 8 MB
-the hunk is 6.9 MB, and every level loads: the cache for sounds and models
+the hunk is 7.0 MB, and every level loads: the cache for sounds and models
 fills what a level leaves, and gives up the oldest when it needs room.
 With 16 MB the hunk is 15.4 MB, and the cache keeps every level's sounds
-and models with more than 5 MB to spare. The
+and models with about 5 MB to spare. The game runs on a stack of its own,
+224 KB, as id's renderer keeps its largest arrays there; id's buffer for
+warping the view under water isn't among them, as TTQuake doesn't warp
+it. The
 surface cache is 256 KB; with 16 MB it is 1 MB, and surfaces are made
 again less often. id's code made room for twice the planes a level has,
-and used half; TTQUAKE makes room for those it has (`model.c`).
+and used half; TTQuake makes room for those it has (`model.c`).
 
 ## A SidecarT
 
-With a SidecarTridge Multi-device running the TTQUAKE Accelerator, the
+With a SidecarTridge Multi-device running the Quake Accelerator, the
 cartridge's RP2040 draws the 3D view, and the TT does the rest. The
 firmware and how it works are in [sidecart/README.md](../sidecart/README.md).
 On the TT:
@@ -277,3 +298,7 @@ each frame. A joystick in port 1 acts as the arrow keys and Control.
   the end of `COM_LoadFile`'s buffer, over the frame pointer it had saved,
   and loading a saved game crashed. It now stops at the start of the name,
   and copies no more than its callers' 32 bytes.
+- `S_ClearBuffer` (`snd_dma.c`) cleared an 8-bit buffer to 0x80, silence
+  for a PC's unsigned 8-bit sound. The TT's DMA plays signed bytes, to
+  which 0x80 is the lowest level, so the sound stepped to it and back
+  around each level's load. It now clears to 0.

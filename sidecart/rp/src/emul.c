@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * File: emul.c
- * Description: MD/QUAKE boot sequence, from the ROTT Accelerator's. Brings
+ * Description: MD/Quake boot sequence, from the ROTT Accelerator's. Brings
  *              up the ROM4 emulator, the ROM3 command channel and Core 1,
- *              then hands over to md_main.c, which serves TTQUAKE's
+ *              then hands over to md_main.c, which serves TTQuake's
  *              commands for ever. No SD card: the TT sends each level.
  */
 

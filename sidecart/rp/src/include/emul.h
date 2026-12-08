@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * File: emul.h
- * Description: MD/QUAKE boot sequence and main loop (emul.c).
+ * Description: MD/Quake boot sequence and main loop (emul.c).
  */
 
 #ifndef EMUL_H

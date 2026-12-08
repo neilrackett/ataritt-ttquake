@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the MD/QUAKE microfirmware: the m68k cartridge stub, then the RP2040
+# Build the MD/Quake microfirmware: the m68k cartridge stub, then the RP2040
 # firmware that embeds it, then the Booster app descriptor.
 # From the ROTT Accelerator's, itself from md-doom's build.sh.
 # Copyright (C) 2026 Neil Rackett
@@ -23,7 +23,7 @@ export VERSION=$(cat version.txt)
 export BOARD_TYPE=$1
 export BUILD_TYPE=$(echo "$2" | tr '[:upper:]' '[:lower:]')
 export APP_UUID_KEY=$3
-echo "MD/QUAKE $VERSION: $BOARD_TYPE $BUILD_TYPE, app $APP_UUID_KEY"
+echo "MD/Quake $VERSION: $BOARD_TYPE $BUILD_TYPE, app $APP_UUID_KEY"
 
 rm -rf dist
 mkdir dist

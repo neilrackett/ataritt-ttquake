@@ -4,10 +4,10 @@
  */
 
 /*
- * TTQUAKE with a SidecarTridge Multi-device and the TTQUAKE Accelerator
+ * TTQuake with a SidecarTridge Multi-device and the Quake Accelerator
  * firmware (sidecart/): the cartridge draws the 3D view.
  *
- * At each level TTQUAKE writes a pack of the level to the cartridge's
+ * At each level TTQuake writes a pack of the level to the cartridge's
  * flash, built from the models it has loaded (sc_pack_tt.c). Each frame
  * it sends what id's renderer would have taken from the client: the view,
  * the leaves in sight, the light styles and dynamic lights, the entities
@@ -40,7 +40,13 @@ void SC_BusBegin (void);		/* the data cache off, for the cartridge */
 void SC_BusEnd (void);
 void SC_SendFrame (void);		/* the records SC_RenderView made */
 qboolean SC_WaitFrame (int w, int h);	/* the frame sent last, w x h: ready */
-void SC_CopyRows (unsigned char *dst, int row, int rows, int lines);
+void SC_CopyRows (unsigned char *dst, int row, int rows, int layout);
+
+/* SC_CopyRows' layouts: a view row to TT low's four scanlines, to the
+ * first and third of them (vid_scanlines 1), or to a Falcon's two lines */
+#define SC_LAYOUT_TT		4
+#define SC_LAYOUT_SCANLINES	2
+#define SC_LAYOUT_FALCON	1
 const volatile unsigned short *SC_ViewRow (int row);	/* its pixels, 2 a word */
 
 /* r_part.c: a particle effect, for the cartridge to make: true if it
@@ -66,7 +72,7 @@ extern long	sc_timeout;
 extern unsigned long	sc_token_salt;
 int sc_write (long cmd, const void *buf, long bytes, long d3, long d4, long d5);
 void sc_copy_rows (const volatile void *src, void *dst, long rows, long bytes,
-		long lines);
+		long layout);
 unsigned long sc_cacr_swap (unsigned long keep, unsigned long set);
 void sc_cacr_put (unsigned long value);
 

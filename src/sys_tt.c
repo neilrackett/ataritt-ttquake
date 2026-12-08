@@ -8,7 +8,7 @@
  */
 
 /*
- * TTQUAKE's system driver: files, time, memory, errors and the main loop,
+ * TTQuake's system driver: files, time, memory, errors and the main loop,
  * on TOS. The game runs in supervisor mode throughout: main() enters it,
  * and Sys_Quit and Sys_Error come back to main() (longjmp) to leave it at
  * the same depth, whatever called them.
@@ -29,12 +29,25 @@
 #include "tt.h"
 
 /* MiNTLib's stack: main()'s only. The game runs on a stack of its own,
- * GAME_STACK bytes in TT-RAM on 16 bytes (TOS loads a program 2 bytes off
- * a long as often as not, and every long on a stack 2 bytes off takes two
- * bus cycles): Quake's recursion and the alias models' arrays need more
- * than MiNTLib's default. */
+ * GAME_STACK bytes (tt.h) in TT-RAM on 16 bytes (TOS loads a program 2
+ * bytes off a long as often as not, and every long on a stack 2 bytes off
+ * takes two bus cycles). The stack is filled with STACK_FILL so that ttmem
+ * can say how deep it has been. */
 long _stksize = 16 * 1024;
-#define GAME_STACK	(192 * 1024)
+#define STACK_FILL	0x5A
+#define STACK_FILL4	0x5A5A5A5AL
+#define STACK_GUARD	1024		// the bottom bytes checked each frame
+
+static byte *game_stack;
+
+long TT_StackUsed (void)
+{
+	byte *p = game_stack;
+
+	while (p < game_stack + GAME_STACK && *p == STACK_FILL)
+		p++;
+	return game_stack + GAME_STACK - p;
+}
 
 /* calls fn with the stack pointer at top, and puts it back after */
 void tt_call_on_stack (void (*fn) (void), void *top);
@@ -85,11 +98,17 @@ void *TT_AllocST (long size)
 	return aligned ((void *)Mxalloc (size + 16, 0));
 }
 
+/* what the screens and the sound's ring take of ST-RAM, at most: two TT
+ * low pages (vid_tt.c) and 16 KB (snd_tt.c), with some to spare */
+#define ST_NEEDS	(384 * 1024L)
+
 long TT_FreeAny (void)
 {
 	long tt = Mxalloc (-1, 1);
-	long st = Mxalloc (-1, 0);
+	long st = Mxalloc (-1, 0) - ST_NEEDS;
 
+	// a Falcon's, or a TT's without TT-RAM: the hunk in ST-RAM leaves the
+	// screens and the sound theirs
 	return tt > st ? tt : st;
 }
 
@@ -288,7 +307,7 @@ void Sys_Printf (char *fmt, ...)
 void Sys_Quit (void)
 {
 	if (con_debuglog)
-		Sys_DebugLog (va ("%s/qconsole.log", com_gamedir), "TTQUAKE quit\n");
+		Sys_DebugLog (va ("%s/qconsole.log", com_gamedir), "TTQuake quit\n");
 	Host_Shutdown ();
 	sys_leave (0);
 }
@@ -381,26 +400,48 @@ static void term_handler (void)
 		old_term ();
 }
 
+int tt_falcon;
+
+/* _VDO's high word */
+#define VDO_TT		2
+#define VDO_FALCON	3
+
+/* A Falcon without an FPU doesn't get this far: MiNTLib's start-up, built
+ * for one, says the program needs a 68881 or higher and stops. */
 static void check_machine (void)
 {
 	long vdo = 0, cpu = 0;
 
-	if (Getcookie (C__VDO, &vdo) != C_FOUND || (vdo >> 16) != 2)
+	if (Getcookie (C__VDO, &vdo) != C_FOUND ||
+			((vdo >> 16) != VDO_TT && (vdo >> 16) != VDO_FALCON))
 	{
-		printf ("TTQUAKE needs an Atari TT: its 256-colour TT low resolution.\r\n");
+		printf ("Sorry, TTQuake needs an Atari TT or Falcon.\r\n");
 		Cconin ();
 		exit (1);
 	}
+	tt_falcon = (vdo >> 16) == VDO_FALCON;
 	Getcookie (C__CPU, &cpu);
 	if (cpu < 30)
 	{
-		printf ("TTQUAKE needs a 68030.\r\n");
+		printf ("TTQuake needs a 68030.\r\n");
 		Cconin ();
 		exit (1);
 	}
 }
 
 static quakeparms_t parms;
+
+/* Stops the game if it has gone into the bottom of its stack, as the next
+ * frame might go past it, over whatever is below */
+static void check_stack (void)
+{
+	const long *p = (const long *)game_stack;
+	int i;
+
+	for (i = 0; i < STACK_GUARD / 4; i++)
+		if (p[i] != STACK_FILL4)
+			Sys_Error ("The game's stack is too small: GAME_STACK, tt.h");
+}
 
 /* on the game's stack: until Sys_Quit or Sys_Error */
 static void game_main (void)
@@ -416,6 +457,7 @@ static void game_main (void)
 		newtime = Sys_FloatTime ();
 		time = newtime - oldtime;
 		Host_Frame (time);
+		check_stack ();
 		oldtime = newtime;
 	}
 }
@@ -424,7 +466,7 @@ int main (int argc, char **argv)
 {
 	long old_ssp;
 	long size;
-	byte *base, *stack;
+	byte *base;
 
 	check_machine ();
 
@@ -441,13 +483,14 @@ int main (int argc, char **argv)
 
 	/* the hunk: what TT-RAM (or ST-RAM) is left, less what MiNTLib's own
 	 * allocations need, or -mem MB */
-	stack = TT_AllocAny (GAME_STACK);
-	if (!stack)
+	game_stack = TT_AllocAny (GAME_STACK);
+	if (!game_stack)
 	{
 		printf ("Couldn't allocate the stack.\r\n");
 		Cconin ();
 		exit (1);
 	}
+	memset (game_stack, STACK_FILL, GAME_STACK);
 	size = TT_FreeAny () - 96 * 1024;
 	{
 		int p = COM_CheckParm ("-mem");
@@ -456,7 +499,7 @@ int main (int argc, char **argv)
 	}
 	if (size < MINIMUM_MEMORY)
 	{
-		printf ("TTQUAKE needs at least %ldK of free memory in one block:"
+		printf ("TTQuake needs at least %ldK of free memory in one block:"
 				" there is %ldK.\r\n", (long)MINIMUM_MEMORY / 1024, size / 1024);
 		Cconin ();
 		exit (1);
@@ -479,9 +522,9 @@ int main (int argc, char **argv)
 	old_ssp = Super (0L);
 	old_term = (void (*) (void))Setexc (0x102, (void *)term_handler);
 
-	printf ("TTQUAKE: %ldK for the hunk at %08lx, program at %08lx\r\n",
+	printf ("TTQuake: %ldK for the hunk at %08lx, program at %08lx\r\n",
 			size / 1024, (long)base, (long)main);
-	tt_call_on_stack (game_main, stack + GAME_STACK);
+	tt_call_on_stack (game_main, game_stack + GAME_STACK);
 
 	TT_Restore ();
 	Setexc (0x102, (void *)old_term);

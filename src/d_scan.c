@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -459,7 +459,7 @@ void D_DrawZSpans (espan_t *pspan)
 #if defined(TTQUAKE) && !defined(TT_CSPANS)
 /*
 ==============
-TTQUAKE: D_DrawSpans8 and D_DrawZSpans for the 68030 (d_scan_tt.S)
+TTQuake: D_DrawSpans8 and D_DrawZSpans for the 68030 (d_scan_tt.S)
 
 s/z, t/z and 1/z are linear across the screen, and s is (s/z) / (1/z), so
 any factor common to the two cancels. With sadjust and tadjust folded in,
@@ -533,7 +533,7 @@ void D_DrawSpans8 (espan_t *pspan)
 ==============
 D_DrawSurfSpans
 
-TTQUAKE: a surface's spans, set up from its texinfo's gradients
+TTQuake: a surface's spans, set up from its texinfo's gradients
 (D_TexinfoView) and its plane's 1/z, as D_CalcGradients and D_DrawSpans8
 did between them, with half the 68882's instructions. s over 1/z is the
 texinfo's gradient plus 1/z's times the eye's s less texturemins; at a mip

@@ -36,7 +36,7 @@ static rectdesc_t	r_rectdesc;
 byte		*draw_chars;				// 8*8 graphic characters
 qpic_t		*draw_disc;
 
-// TTQUAKE: the TT's display converts only the canvas rows the 2D drew in
+// TTQuake: the TT's display converts only the canvas rows the 2D drew in
 #ifdef TTQUAKE
 #define MARK_ROWS(y, h)	VID_MarkRows (y, h)
 #else
@@ -813,7 +813,7 @@ void Draw_TileClear (int x, int y, int w, int h)
 		tileoffsety = 0;		// only the top tile can be top-clipped
 	}
 #ifdef TTQUAKE
-	// TTQUAKE: the 3D view, drawn apart, isn't drawn over the tile after
+	// TTQuake: the 3D view, drawn apart, isn't drawn over the tile after
 	VID_TileClearView (x, y, w, h);
 #endif
 }

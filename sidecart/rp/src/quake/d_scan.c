@@ -10,7 +10,7 @@
 
 /*
  * The surfaces' spans: textured from the surface cache, perspective
- * correct every 16 pixels (as TTQUAKE's), the water's warped, the sky's
+ * correct every 16 pixels (as TTQuake's), the water's warped, the sky's
  * two layers put together a pixel at a time (id made a 128x128 picture of
  * them each frame, 16 KB the RP2040 hasn't to spare), and every span's
  * 1/z into the z buffer for the models drawn after.

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -128,7 +128,7 @@ void D_DrawSolidSurface (surf_t *surf, int color)
 ==============
 D_TexinfoView
 
-TTQUAKE: a texinfo's axes in view space; and for D_DrawSurfSpans, each
+TTQuake: a texinfo's axes in view space; and for D_DrawSurfSpans, each
 axis's coordinate less the eye's, over 1/z, across the screen, and the
 eye's coordinate. Once for each texinfo while the transform stays.
 ==============

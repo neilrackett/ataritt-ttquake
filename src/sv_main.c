@@ -1182,7 +1182,7 @@ void SV_SpawnServer (char *server)
 	pr_global_struct->serverflags = svs.serverflags;
 	
 #ifdef TTQUAKE
-	// TTQUAKE: with host_framerate set, as the benchmarks set it, the random
+	// TTQuake: with host_framerate set, as the benchmarks set it, the random
 	// numbers start afresh with each level, so that every build plays the
 	// same game: until the command line runs, Host_Frame draws one for each
 	// time round the main loop, and how many times that is depends on how

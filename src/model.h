@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -52,7 +52,7 @@ typedef struct
 {
 	vec3_t		position;
 #ifdef TTQUAKE
-	// TTQUAKE: the position in eighths of a unit (Mod_VertFixed), and the
+	// TTQuake: the position in eighths of a unit (Mod_VertFixed), and the
 	// edge code's cache (r_draw.c), good while stamp is r_vertstamp: the
 	// vertex in view space (2^-15 units), and its projection: u in 12.20,
 	// v in 16.16, the first scan line at or below it, and 1/z * 2^24;
@@ -98,7 +98,7 @@ typedef struct mplane_s
 	byte	signbits;		// signx + signy<<1 + signz<<1
 	byte	pad[2];
 #ifdef TTQUAKE
-	// TTQUAKE: its surfaces' 1/z across the screen (r_draw.c), good while
+	// TTQuake: its surfaces' 1/z across the screen (r_draw.c), good while
 	// stamp is r_vertstamp
 	int		stamp;
 	float	zistepu, zistepv, ziorigin;
@@ -172,7 +172,7 @@ typedef struct msurface_s
 	byte		styles[MAXLIGHTMAPS];
 	byte		*samples;		// [numstyles*surfsize]
 #ifdef TTQUAKE
-	short		box[6];			// TTQUAKE: as a node's
+	short		box[6];			// TTQuake: as a node's
 #endif
 } msurface_t;
 
@@ -183,7 +183,7 @@ typedef struct mnode_s
 	int			visframe;		// node needs to be traversed if current
 	
 #ifdef TTQUAKE
-	short		box[6];			// TTQUAKE: its box's centre and size, doubled
+	short		box[6];			// TTQuake: its box's centre and size, doubled
 								// (R_BoxClip)
 #else
 	short		minmaxs[6];		// for bounding box culling
@@ -215,7 +215,7 @@ typedef struct mleaf_s
 	int			visframe;		// node needs to be traversed if current
 
 #ifdef TTQUAKE
-	short		box[6];			// TTQUAKE: as a node's
+	short		box[6];			// TTQuake: as a node's
 #else
 	short		minmaxs[6];		// for bounding box culling
 #endif
@@ -242,7 +242,7 @@ typedef struct
 	vec3_t		clip_mins;
 	vec3_t		clip_maxs;
 #ifdef TTQUAKE
-	short		*iplanes;	// TTQUAKE: the planes in integers (Mod_LoadPlanes)
+	short		*iplanes;	// TTQuake: the planes in integers (Mod_LoadPlanes)
 #endif
 } hull_t;
 
@@ -395,7 +395,7 @@ typedef struct model_s
 	int			numplanes;
 	mplane_t	*planes;
 #ifdef TTQUAKE
-	short		*iplanes;	// TTQUAKE: four shorts a plane (Mod_LoadPlanes)
+	short		*iplanes;	// TTQuake: four shorts a plane (Mod_LoadPlanes)
 #endif
 
 	int			numleafs;		// number of visible leafs, not counting 0
@@ -440,7 +440,7 @@ typedef struct model_s
 	cache_user_t	cache;		// only access through Mod_Extradata
 
 #ifdef TTQUAKE
-	int			scindex;		// TTQUAKE: in the SidecarT's pack (sc_pack_tt.c)
+	int			scindex;		// TTQuake: in the SidecarT's pack (sc_pack_tt.c)
 #endif
 } model_t;
 

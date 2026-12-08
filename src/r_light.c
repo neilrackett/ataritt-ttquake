@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -50,7 +50,7 @@ void R_AnimateLight (void)
 			continue;
 		}
 #ifdef TTQUAKE
-		// TTQUAKE: r_flatlightstyles 1 holds the style at its average
+		// TTQuake: r_flatlightstyles 1 holds the style at its average
 		if (r_flatlightstyles.value)
 		{
 			int		n;
@@ -161,7 +161,7 @@ LIGHT SAMPLING
 
 #ifdef TTQUAKE
 /*
-TTQUAKE: R_LightPoint keeps, for each point it was asked about, which
+TTQuake: R_LightPoint keeps, for each point it was asked about, which
 lightmap sample lies under it, so that a model that stays put (an item, a
 torch, a monster standing) costs a lookup and not a trace each frame; the
 light styles are weighed afresh every time.
@@ -207,7 +207,7 @@ static int R_LightSample (msurface_t *surf, int offset)
 
 #ifdef TTQUAKE
 /*
-TTQUAKE: R_LightPoint's trace goes straight down from its point, so only z
+TTQuake: R_LightPoint's trace goes straight down from its point, so only z
 changes along it, and x and y stay lp_x and lp_y: a plane of x or y never
 splits it, and where a plane does, only z is worked out. Which side of an
 axial plane the trace is on comes from the floats' bits (Q_FORDER), with no

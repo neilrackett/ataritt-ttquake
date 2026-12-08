@@ -1,4 +1,4 @@
-# TTQUAKE Accelerator cartridge stub (m68k), built inside atarist-toolkit-docker.
+# Quake Accelerator cartridge stub (m68k), built inside atarist-toolkit-docker.
 # Copyright (C) 2026 Neil Rackett
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -33,7 +33,7 @@ prepare: clean
 # version.txt, so main.s can `include version.inc` (as MD/Net and MD/DOOM
 # do: vasm will not concatenate -D strings inside a dc.b).
 main.o: prepare
-	printf 'banner_txt:\tdc.b "TTQUAKE Accelerator $(VERSION)",0\n\teven\n' > $(SOURCES_DIR)/version.inc
+	printf 'banner_txt:\tdc.b "Quake Accelerator $(VERSION)",0\n\teven\n' > $(SOURCES_DIR)/version.inc
 	$(VASM) $(VASMFLAGS) $(SOURCES_DIR)/main.s -o $(BUILD_DIR)/main.o
 
 build: main.o

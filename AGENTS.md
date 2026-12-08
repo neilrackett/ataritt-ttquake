@@ -1,19 +1,19 @@
-# Working on TTQUAKE
+# Working on TTQuake
 
-TTQUAKE is id Software's WinQuake, the software renderer, ported to the
+TTQuake is id Software's WinQuake, the software renderer, ported to the
 Atari TT and demade for it: the single player game, in TT low (320x480,
 256 colours), with the 3D view at half resolution. It is id's C with the
 TT's changes inside `#ifdef TTQUAKE`, drivers of its own (`src/*_tt.c`)
-and assembly for the hottest loops (`src/*_tt.S`). This file holds the
-rules and the lessons that the docs don't: read the docs for what things
-are.
+and assembly for the hottest loops (`src/*_tt.S`). The same program runs
+on a Falcon with an FPU (`tt_falcon`). This file holds the rules and the
+lessons that the docs don't: read the docs for what things are.
 
 | For | Read |
 | --- | --- |
 | what it plays, controls, settings, running it on a TT | [docs/playing.md](docs/playing.md) |
 | getting the data, building, `make` | [docs/building.md](docs/building.md) |
 | what changed from id's Quake, file by file | [docs/how-it-works.md](docs/how-it-works.md) |
-| test scripts, TTQUAKE's commands, profiles | [docs/testing.md](docs/testing.md) |
+| test scripts, TTQuake's commands, profiles | [docs/testing.md](docs/testing.md) |
 | the SidecarT's firmware, which draws the view | [sidecart/README.md](sidecart/README.md) |
 
 ## Rules
@@ -41,7 +41,7 @@ are.
   `SPDX-License-Identifier: GPL-3.0-or-later`. A file based on id's says
   so, with id's copyright and GPL-2.0-or-later. An id file with
   substantial changes keeps id's notice, under a header of Neil's for
-  "the TTQUAKE changes". Markdown files have no header.
+  "the TTQuake changes". Markdown files have no header.
 - **Docs wording**:
   - Leave Hatari's speed against a real TT out of the docs, and any
     figures estimated from it, `tools/fpucost.py`'s included. Real-TT
@@ -70,7 +70,10 @@ code, not their size.
 `tools/test_hatari.sh NAME SCRIPT [SECONDS]` runs a script headless; the
 console is `tmp/runs/NAME/hd/ID1/QCONSOLE.LOG`. Hatari runs as a TT with
 its CPU at 16 MHz, 2 MB ST-RAM and 16 MB TT-RAM (`tools/hatari_tt.sh`);
-keep timings at 16 MHz, so they compare.
+keep timings at 16 MHz, so they compare. `MACHINE=falcon` runs a Falcon
+with 14 MB and a 68882, from TOS 4.04 in `tmp/tos`: run `shots` on both
+after a change to the drivers, and compare each with a build known to be
+right, as a Falcon's shots come out as a TT's.
 
 **Before keeping a change to the renderer**, run `shots` and compare its
 PNGs with a build known to be right (`docs/testing.md`). Fixed point moves
@@ -304,19 +307,29 @@ take about 0.8 MB more, from fewer edicts, a smaller surface cache, one
 screen, a smaller stack, fewer particles and sockets, and vertices without
 their projection, to load every level and leave the cache room for a few
 models and sounds.
-With 8 MB (`TTRAM=8`) the hunk is 6.9 MB, and `tests/mem.txt` loads every
-level, the cache filling what each leaves, with 40 to 420 KB free: what
+With 8 MB (`TTRAM=8`) the hunk is 7.0 MB, and `tests/mem.txt` loads every
+level, the cache filling what each leaves, with 90 to 490 KB free: what
 the cache leaves, which depends on what it kept from the levels before.
 With 16 MB the surface cache is 1 MB, not 256 KB (`vid_tt.c`), the hunk
-is 15.4 MB, and `tests/mem.txt` loads every level with 5.1 to 7.7 MB
+is 15.4 MB, and `tests/mem.txt` loads every level with 5.0 to 7.6 MB
 free: the cache keeps every level's sounds and models.
+The game's stack is 224 KB (`GAME_STACK`, `tt.h`), as id's renderer
+keeps its largest arrays on it: the edges and surfaces, and the spans or
+a brush model's clipped edges. Until December 2026 it was 192 KB, with
+id's warp buffer on it too (63 KB, which TTQuake never used, as it
+doesn't warp the view), and every frame `R_ScanEdges`' spans ran over the
+end of the BSS, the loudest rows of `snd_scaletable` among it, unseen
+until `tt_falcon` landed there. `ttmem` gives the most of the stack used
+so far, 177 KB in `tests/mem.txt`, and the game stops with an error if a
+frame reaches its last KB (`check_stack`). Look at `ttmem` after adding
+to a function's locals on the renderer's path.
 
 ## The SidecarT: lessons
 
 - **Build both and test with `MDFW`.** `make -C sidecart build` for the
   RP2040 (it fails the link when RAM runs short) and
   `emu/emumd/tools/mdfw build` (in `sidecart`) for EmuMD, then the tests
-  with `MDFW=`, or `make emutest TEST=...`, which builds TTQUAKE and the
+  with `MDFW=`, or `make emutest TEST=...`, which builds TTQuake and the
   EmuMD firmware first (`docs/testing.md`). EmuMD runs the firmware's poll on its
   emulator thread, every 256 reads of ROM4, so there are no races; its
   RP2040 takes no time to draw and its flash none to write. It shows that
@@ -351,5 +364,6 @@ free: the cache keeps every level's sounds and models.
 
 ## On the real TT
 
-TTQUAKE has been run in Hatari only. Nothing has been measured on Neil's
-TT yet. The SidecarT's firmware has been run in EmuMD only.
+TTQuake has been run in Hatari only, as a TT and as a Falcon. Nothing has
+been measured on Neil's TT yet. The SidecarT's firmware has been run in
+EmuMD only.

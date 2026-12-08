@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * File: md_main.h
- * Description: MD/QUAKE command handling (md_main.c), platform-free.
+ * Description: MD/Quake command handling (md_main.c), platform-free.
  */
 
 #ifndef MD_MAIN_H

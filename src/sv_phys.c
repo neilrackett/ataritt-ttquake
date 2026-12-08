@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -128,7 +128,7 @@ Returns false if the entity removed itself.
 =============
 */
 #ifdef TTQUAKE
-// TTQUAKE: sv_holdunseen holds a monster that hasn't found anyone still
+// TTQuake: sv_holdunseen holds a monster that hasn't found anyone still
 // while nothing of it is in the player's sight (the leaves that
 // SV_WriteEntitiesToClient sends from), where no one could see it move:
 // with 1, a monster standing guard, and with 2, the default, one on patrol
@@ -198,7 +198,7 @@ static qboolean SV_Held (edict_t *ent)
 	return true;
 }
 
-// TTQUAKE: sv.time + host_frametime, as the largest float not past it, in
+// TTQuake: sv.time + host_frametime, as the largest float not past it, in
 // Q_FORDER's order (mathlib.h): SV_Physics sets it, for SV_RunThink, which
 // compares each entity's nextthink with it from the float's bits, as most
 // have nothing to do this frame
@@ -1634,7 +1634,7 @@ void SV_Physics (void)
 			continue;
 
 #ifdef TTQUAKE
-		// TTQUAKE: force_retouch and movetype, floats, compared from their
+		// TTQuake: force_retouch and movetype, floats, compared from their
 		// bits (mathlib.h): the 68882 took up to nine compares an entity
 		if (Q_FORDER (pr_global_struct->force_retouch))
 		{

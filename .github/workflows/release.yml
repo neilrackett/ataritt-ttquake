@@ -78,8 +78,8 @@ jobs:
       - name: Replace TTQUAKE.TOS on the latest release
         run: |
           gh release view latest --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
-            || gh release create latest --repo "$GITHUB_REPOSITORY" --title "TTQUAKE" \
-                 --notes "Rolling build of TTQUAKE, Quake for the Atari TT."
+            || gh release create latest --repo "$GITHUB_REPOSITORY" --title "TTQuake" \
+                 --notes "Rolling build of TTQuake, Quake for the Atari TT."
           gh release upload latest TTQUAKE.TOS --clobber --repo "$GITHUB_REPOSITORY"
 
       - name: Move the latest tag onto this commit

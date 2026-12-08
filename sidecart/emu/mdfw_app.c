@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * File: mdfw_app.c
- * Description: The TTQUAKE Accelerator for EmuMD (see ../mdfw.ini), after
+ * Description: The Quake Accelerator for EmuMD (see ../mdfw.ini), after
  *              the ROTT Accelerator's: what emul.c does after the hardware
  *              set-up, the main loop, Core 1 run in line, and dumps of
  *              what the firmware drew:

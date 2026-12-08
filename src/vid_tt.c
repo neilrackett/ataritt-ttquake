@@ -8,13 +8,18 @@
  */
 
 /*
- * TTQUAKE's display: TT low, 320x480 in 256 colours, double-buffered in
- * ST-RAM.
+ * TTQuake's display: TT low, 320x480 in 256 colours, double-buffered in
+ * ST-RAM. On a Falcon, 320x240 in 256 colours: on VGA the VIDEL shows
+ * each line twice, and on RGB or a TV its 200 lines are opened to 240.
+ * The Falcon's mode set, its window and the way back to the desktop follow
+ * STDL's (https://github.com/neilrackett/atarist-stdl, src/responsive.c
+ * and src/video.c, Copyright (C) 2026 Neil Rackett, LGPL-2.1-or-later).
  *
  * Quake draws into two chunky buffers in TT-RAM:
  *
  * - the canvas, 320x240, where the 2D goes (status bar, console, menus,
- *   messages): each of its rows is two scanlines of the screen;
+ *   messages): each of its rows is two scanlines of the screen (a
+ *   Falcon's one);
  * - the 3D view, at most 160x120, which R_RenderView draws into
  *   (VID_Begin3D points vid at it): each of its pixels is two screen
  *   pixels across and four scanlines down, square as the canvas's are.
@@ -40,6 +45,7 @@
  */
 
 #include <mint/osbind.h>
+#include <mint/falcon.h>
 #undef K_ALT
 #undef K_CTRL
 #undef K_LSHIFT
@@ -60,11 +66,18 @@ extern int sys_video_up;
 #define CANVAS_H	240
 #define VIEW_W		(CANVAS_W / 2)
 #define VIEW_H		(CANVAS_H / 2)
-#define LINE_BYTES	320					// a TT low scanline: 320 pixels, 8 planes
-#define PAGE_BYTES	(LINE_BYTES * 480L)
+#define LINE_BYTES	320					// a scanline: 320 pixels, 8 planes
 #define TT_LOW_REZ	7
 
-#define TT_PALETTE	((volatile unsigned short *)0xFFFF8400L)
+#define TT_PALETTE	((volatile unsigned short *)0xFFFF8400L)	// 0000RRRR GGGGBBBB
+#define ST_PALETTE	((volatile unsigned short *)0xFFFF8240L)
+#define FALCON_PALETTE	((volatile unsigned long *)0xFFFF9800L)	// RRRRRR00 GGGGGG00 00000000 BBBBBB00
+// the Falcon's VIDEL: the vertical blank's start and end, the picture's
+// first line and the line after its last, in half-lines of a field
+#define VIDEL_VBB	(*(volatile unsigned short *)0xFFFF82A4L)
+#define VIDEL_VBE	(*(volatile unsigned short *)0xFFFF82A6L)
+#define VIDEL_VDB	(*(volatile unsigned short *)0xFFFF82A8L)
+#define VIDEL_VDE	(*(volatile unsigned short *)0xFFFF82AAL)
 #define VBASE_HI	(*(volatile unsigned char *)0xFFFF8201L)
 #define VBASE_MID	(*(volatile unsigned char *)0xFFFF8203L)
 #define VBASE_LO	(*(volatile unsigned char *)0xFFFF820DL)
@@ -80,14 +93,22 @@ static byte *canvas;
 static byte *viewbuf;
 static short *zbuf;
 static byte *page[2];
+static int row_bytes;			// a canvas row on the page: two scanlines, a Falcon's one
 static int shown;				// the page on screen
 static unsigned long flip_clock;	// _frclock when the other page was shown
 static int mode_set;
 static void *old_log, *old_phys;
-static short old_rez;
-static unsigned short old_palette[256];
-static unsigned short tt_palette[256];
+static short old_mode;			// Getrez's, or a Falcon's VsetMode's
+static unsigned short old_st_palette[16];
+static unsigned long old_palette[256];
+static unsigned long hw_palette[256];	// as the registers take it
 static int palette_changed;
+
+// the conversions for the layout and vid_scanlines: a run of canvas rows,
+// and of the 3D view's; and how SC_CopyRows lays the view's rows
+typedef void (*c2p_t) (const unsigned char *, long, unsigned char *, long, long);
+static c2p_t c2p_full, c2p_half;
+static int sc_layout;
 
 static unsigned char rowdirty[CANVAS_H];
 static vrect_t view;			// the 3D view on the canvas; width 0 for none
@@ -238,27 +259,36 @@ void VID_ViewSidecart (void)
 	view_drawn = 2;
 }
 
+/* a TT's palette word from 8 bits of each of red, green and blue */
+static unsigned short tt_word (int r, int g, int b)
+{
+	r = (r + 8) >> 4;
+	g = (g + 8) >> 4;
+	b = (b + 8) >> 4;
+	if (r > 15) r = 15;
+	if (g > 15) g = 15;
+	if (b > 15) b = 15;
+	return (r << 8) | (g << 4) | b;
+}
+
 /*
 ================
 VID_SetPalette
 
-The TT's registers take 4 bits of each of red, green and blue
+The TT's registers take 4 bits of each of red, green and blue; a Falcon's
+take 6
 ================
 */
 void VID_SetPalette (unsigned char *palette)
 {
-	int i, r, g, b;
+	int i;
 
 	for (i = 0; i < 256; i++, palette += 3)
-	{
-		r = (palette[0] + 8) >> 4;
-		g = (palette[1] + 8) >> 4;
-		b = (palette[2] + 8) >> 4;
-		if (r > 15) r = 15;
-		if (g > 15) g = 15;
-		if (b > 15) b = 15;
-		tt_palette[i] = (r << 8) | (g << 4) | b;
-	}
+		if (tt_falcon)
+			hw_palette[i] = ((unsigned long)(palette[0] & 0xFC) << 24) |
+					((unsigned long)(palette[1] & 0xFC) << 16) | (palette[2] & 0xFC);
+		else
+			hw_palette[i] = tt_word (palette[0], palette[1], palette[2]);
 	palette_changed = 1;
 }
 
@@ -267,13 +297,32 @@ void VID_ShiftPalette (unsigned char *palette)
 	VID_SetPalette (palette);
 }
 
-static void write_palette (void)
+static void put_palette (const unsigned long *words)
 {
 	int i;
 
-	for (i = 0; i < 256; i++)
-		TT_PALETTE[i] = tt_palette[i];
+	if (tt_falcon)
+		for (i = 0; i < 256; i++)
+			FALCON_PALETTE[i] = words[i];
+	else
+		for (i = 0; i < 256; i++)
+			TT_PALETTE[i] = words[i];
+}
+
+static void write_palette (void)
+{
+	put_palette (hw_palette);
 	palette_changed = 0;
+}
+
+/* the next vertical blank, or as long as one takes if they have stopped */
+static void wait_vbl (void)
+{
+	unsigned long fc = TT_FRCLOCK;
+	long n;
+
+	for (n = 0; n < 400000L && TT_FRCLOCK == fc; n++)
+		;
 }
 
 static void show_page (byte *p)
@@ -290,7 +339,9 @@ static void show_page (byte *p)
 VID_Shot_f
 
 ttshot: the page on screen and the palette, as SHOTnn.RAW
-(tools/raw2png.py makes a PNG of it)
+(tools/raw2png.py makes a PNG of it). As TT low on a Falcon too: the
+palette in a TT's 4 bits, and each line twice, so that its shots compare
+with a TT's.
 ================
 */
 static void VID_Shot_f (void)
@@ -299,6 +350,8 @@ static void VID_Shot_f (void)
 	FILE *f;
 	char name[16];
 	unsigned short pal[256];
+	unsigned long w;
+	byte *r;
 	int i;
 
 	sprintf (name, "SHOT%02d.RAW", n++);
@@ -306,11 +359,98 @@ static void VID_Shot_f (void)
 	if (!f)
 		return;
 	for (i = 0; i < 256; i++)
-		pal[i] = TT_PALETTE[i];
+		if (tt_falcon)
+		{
+			w = FALCON_PALETTE[i];
+			pal[i] = tt_word ((w >> 24) & 0xFC, (w >> 16) & 0xFC, w & 0xFC);
+		}
+		else
+			pal[i] = TT_PALETTE[i];
 	fwrite (pal, 2, 256, f);
-	fwrite (page[shown], 1, PAGE_BYTES, f);
+	// each canvas row's two lines: on a Falcon, its one twice
+	for (i = 0; i < CANVAS_H; i++)
+	{
+		r = page[shown] + i * row_bytes;
+		fwrite (r, 1, LINE_BYTES, f);
+		fwrite (r + row_bytes - LINE_BYTES, 1, LINE_BYTES, f);
+	}
 	fclose (f);
 	Con_Printf ("wrote %s\n", name);
+}
+
+/*
+================
+set_layout
+
+The conversions for the page's layout, and vid_scanlines on a TT
+================
+*/
+static void set_layout (void)
+{
+	if (tt_falcon)
+	{
+		c2p_full = c2p_falcon_full;
+		c2p_half = c2p_falcon_half;
+		sc_layout = SC_LAYOUT_FALCON;
+	}
+	else if (scanlines)
+	{
+		c2p_full = c2p_full1;
+		c2p_half = c2p_half2;
+		sc_layout = SC_LAYOUT_SCANLINES;
+	}
+	else
+	{
+		c2p_full = c2p_full2;
+		c2p_half = c2p_half4;
+		sc_layout = SC_LAYOUT_TT;
+	}
+}
+
+/*
+================
+falcon_mode
+
+A Falcon's 256 colours, 320 pixels across: 240 lines on VGA, each shown
+twice; 200 on RGB or a TV, at the desktop's PAL or NTSC, as a monitor made
+for one may not sync to the other (falcon_window makes them 240)
+================
+*/
+static short falcon_mode (int vga)
+{
+	return BPS8 | COL40 | (vga ? VGA | VERTFLAG : old_mode & PAL);
+}
+
+/*
+================
+falcon_window
+
+A Falcon's RGB or TV, its mode set, made 1.2 times as tall: the VIDEL's
+window opened by 40 half-lines at each end, 20 lines of the beam. NTSC
+has too few lines below the picture for 20 more, so the window moves up
+into those above by what it lacks. 0, the window as it was, where there
+is no room above either. After the VBL that takes the mode set.
+================
+*/
+static int falcon_window (void)
+{
+	int vdb, vde, vbb, vbe;
+
+	wait_vbl ();
+	vdb = (VIDEL_VDB & 0x7FF) - 40;
+	vde = (VIDEL_VDE & 0x7FF) + 40;
+	vbb = VIDEL_VBB & 0x7FF;
+	vbe = VIDEL_VBE & 0x7FF;
+	if (vde > vbb)
+	{
+		vdb -= vde - vbb;
+		vde = vbb;
+	}
+	if (vdb < vbe)
+		return 0;
+	VIDEL_VDB = vdb;
+	VIDEL_VDE = vde;
+	return 1;
 }
 
 /*
@@ -321,7 +461,8 @@ VID_Init
 void VID_Init (unsigned char *palette)
 {
 	byte *pages;
-	int size, i;
+	long page_bytes;
+	int size, i, vga = 0;
 
 	Cmd_AddCommand ("ttshot", VID_Shot_f);
 	Cvar_RegisterVariable (&vid_scanlines);
@@ -359,23 +500,51 @@ void VID_Init (unsigned char *palette)
 
 	// the pages: on 256 bytes, as the video base's low byte isn't on every
 	// machine
-	pages = TT_AllocST (2 * PAGE_BYTES + 256);
+	row_bytes = tt_falcon ? LINE_BYTES : 2 * LINE_BYTES;
+	page_bytes = (long)row_bytes * CANVAS_H;
+	pages = TT_AllocST (2 * page_bytes + 256);
 	if (!pages)
 		Sys_Error ("VID_Init: no ST-RAM for the screen");
 	pages = (byte *)(((unsigned long)pages + 255) & ~255UL);
 	page[0] = pages;
-	page[1] = pages + PAGE_BYTES;
-	memset (pages, 0, 2 * PAGE_BYTES);
+	page[1] = pages + page_bytes;
+	memset (pages, 0, 2 * page_bytes);
+	set_layout ();
 
-	old_rez = Getrez ();
 	old_log = Logbase ();
 	old_phys = Physbase ();
-	for (i = 0; i < 256; i++)
-		old_palette[i] = TT_PALETTE[i];
+	if (tt_falcon)
+	{
+		i = VgetMonitor ();
+		if (i == MON_MONO)
+			Sys_Error ("TTQuake needs a colour monitor on a Falcon");
+		vga = i == MON_VGA;
+		old_mode = VsetMode (-1);
+		for (i = 0; i < 16; i++)
+			old_st_palette[i] = ST_PALETTE[i];
+		for (i = 0; i < 256; i++)
+			old_palette[i] = FALCON_PALETTE[i];
+	}
+	else
+	{
+		old_mode = Getrez ();
+		for (i = 0; i < 256; i++)
+			old_palette[i] = TT_PALETTE[i];
+	}
 
 	sys_video_up = 1;
 	mode_set = 1;
-	Setscreen (page[0], page[0], TT_LOW_REZ);
+	if (tt_falcon)
+	{
+		// TOS sets colours of its own a blank or two after: ours go after
+		VsetScreen (page[0], page[0], 3, falcon_mode (vga));
+		if (!vga && !falcon_window ())
+			Con_Printf ("The Falcon's screen shows 200 of the 240 rows\n");
+		wait_vbl ();
+		wait_vbl ();
+	}
+	else
+		Setscreen (page[0], page[0], TT_LOW_REZ);
 	shown = 0;
 	flip_clock = TT_FRCLOCK;
 
@@ -394,19 +563,20 @@ from the terminate vector.
 */
 void VID_TT_Restore (void)
 {
-	unsigned long fc;
-	long n;
 	int i;
 
 	if (!mode_set)
 		return;
 	mode_set = 0;
-	Setscreen (old_log, old_phys, old_rez);
-	fc = TT_FRCLOCK;
-	for (n = 0; n < 400000L && TT_FRCLOCK == fc; n++)
-		;
-	for (i = 0; i < 256; i++)
-		TT_PALETTE[i] = old_palette[i];
+	if (tt_falcon)
+		VsetScreen (old_log, old_phys, 3, old_mode);
+	else
+		Setscreen (old_log, old_phys, old_mode);
+	wait_vbl ();
+	if (tt_falcon)
+		for (i = 0; i < 16; i++)
+			ST_PALETTE[i] = old_st_palette[i];
+	put_palette (old_palette);
 }
 
 void VID_Shutdown (void)
@@ -419,7 +589,8 @@ void VID_Shutdown (void)
 set_scanlines
 
 Scanlines on: both pages' odd scanlines black, as nothing will draw them.
-On or off, every row converted again.
+On or off, every row converted again. A TT's: a Falcon's page has a line a
+canvas row.
 ================
 */
 static void set_scanlines (int on)
@@ -429,8 +600,9 @@ static void set_scanlines (int on)
 	scanlines = on;
 	if (on)
 		for (p = 0; p < 2; p++)
-			for (y = 1; y < 480; y += 2)
+			for (y = 1; y < 2 * CANVAS_H; y += 2)
 				memset (page[p] + y * LINE_BYTES, 0, LINE_BYTES);
+	set_layout ();
 	mark_all ();
 }
 
@@ -458,9 +630,8 @@ static void convert_runs (byte *dst, int y0, int y1, int x0, int x1, int bit)
 		start = y;
 		while (y < y1 && (rowdirty[y] & bit))
 			y++;
-		(scanlines ? c2p_full1 : c2p_full2) (canvas + start * CANVAS_W + x0,
-				CANVAS_W, dst + start * 2 * LINE_BYTES + x0, (x1 - x0) >> 4,
-				y - start);
+		c2p_full (canvas + start * CANVAS_W + x0, CANVAS_W,
+				dst + start * row_bytes + x0, (x1 - x0) >> 4, y - start);
 	}
 }
 
@@ -487,8 +658,8 @@ static void compose_row (byte *dst, int y)
 		*o++ = *c == TRANSPARENT ? p : *c;
 		*c++ = TRANSPARENT;
 	}
-	(scanlines ? c2p_full1 : c2p_full2) (compose, CANVAS_W,
-			dst + y * 2 * LINE_BYTES + view.x, view.width >> 4, 1);
+	c2p_full (compose, CANVAS_W, dst + y * row_bytes + view.x,
+			view.width >> 4, 1);
 }
 
 /*
@@ -520,8 +691,8 @@ static void compose_row_sc (byte *dst, int y)
 		*o++ = *c == TRANSPARENT ? p : *c;
 		*c++ = TRANSPARENT;
 	}
-	(scanlines ? c2p_full1 : c2p_full2) (compose, CANVAS_W,
-			dst + y * 2 * LINE_BYTES + view.x, view.width >> 4, 1);
+	c2p_full (compose, CANVAS_W, dst + y * row_bytes + view.x,
+			view.width >> 4, 1);
 }
 
 /*
@@ -542,7 +713,7 @@ void VID_Update (vrect_t *rects)
 		;
 	dst = page[hidden];
 
-	if ((vid_scanlines.value != 0) != scanlines)
+	if (!tt_falcon && (vid_scanlines.value != 0) != scanlines)
 		set_scanlines (vid_scanlines.value != 0);
 
 	// the SidecarT's view: the frame sent last time, then this one's
@@ -605,12 +776,12 @@ void VID_Update (vrect_t *rects)
 				y += 2;
 			hy = start >> 1;
 			if (view_drawn == 2)
-				SC_CopyRows (dst + start * 2 * LINE_BYTES + view.x,
-						(start - y0) >> 1, (y - start) >> 1, scanlines ? 2 : 4);
+				SC_CopyRows (dst + start * row_bytes + view.x,
+						(start - y0) >> 1, (y - start) >> 1, sc_layout);
 			else
-				(scanlines ? c2p_half2 : c2p_half4) (viewbuf + hy * VIEW_W +
-						(view.x >> 1), VIEW_W, dst + start * 2 * LINE_BYTES +
-						view.x, view.width >> 4, (y - start) >> 1);
+				c2p_half (viewbuf + hy * VIEW_W + (view.x >> 1), VIEW_W,
+						dst + start * row_bytes + view.x, view.width >> 4,
+						(y - start) >> 1);
 		}
 		for (y = 0; y < CANVAS_H; y++)
 			rowdirty[y] &= ~bit;

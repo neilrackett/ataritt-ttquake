@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -97,7 +97,7 @@ static int R_AliasFixedRows (float m[3][4], short c[3][3], int o[3]);
 ================
 R_AliasCheckBBoxFixed
 
-TTQUAKE: R_AliasCheckBBox's corners in fixed point, as R_AliasPreparePoints
+TTQuake: R_AliasCheckBBox's corners in fixed point, as R_AliasPreparePoints
 does a model's vertices. A corner's place on the screen, divided in
 integers, is within a pixel or so of id's, so each edge is tested with a
 margin: a corner that may be past it keeps the model from being taken
@@ -373,7 +373,7 @@ R_AliasPreparePoints
 
 General clipped case
 
-TTQUAKE: R_AliasPreparePointsFPU, which the fixed-point version (below)
+TTQuake: R_AliasPreparePointsFPU, which the fixed-point version (below)
 falls back on for a model too big for it or with a vertex behind the near
 plane
 ================
@@ -594,7 +594,7 @@ void R_AliasTransformFinalVert (finalvert_t *fv, auxvert_t *av,
 #ifdef TTQUAKE
 /*
 ================
-TTQUAKE: R_AliasTransformAndProjectFinalVerts with no FPU
+TTQuake: R_AliasTransformAndProjectFinalVerts with no FPU
 
 A vertex is three bytes, so with the trivial-accept transform's rows
 scaled into words, a row is three 16-bit multiplies. The screen's centre
@@ -755,7 +755,7 @@ void R_AliasTransformAndProjectFinalVerts (finalvert_t *fv, stvert_t *pstverts)
 ================
 R_AliasPreparePoints
 
-TTQUAKE: the general clipped case with no FPU: each vertex as the
+TTQuake: the general clipped case with no FPU: each vertex as the
 unclipped case does them, with the view's scale and centre folded into
 the rows here (aliastransform is plain view space for this case), then
 id's clip flags and triangles. A vertex behind the near plane is left to

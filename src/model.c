@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -98,7 +98,7 @@ mleaf_t *Mod_PointInLeaf (vec3_t p, model_t *model)
 		Sys_Error ("Mod_PointInLeaf: bad model");
 
 #ifdef TTQUAKE
-	// TTQUAKE: the side of an axial plane from the floats' bits (Q_FORDER)
+	// TTQuake: the side of an axial plane from the floats' bits (Q_FORDER)
 	o[0] = Q_FORDER (p[0]);
 	o[1] = Q_FORDER (p[1]);
 	o[2] = Q_FORDER (p[2]);
@@ -686,7 +686,7 @@ void Mod_LoadTexinfo (lump_t *l)
 	for ( i=0 ; i<count ; i++, in++, out++)
 	{
 		for (j=0 ; j<4 ; j++)
-		{	// TTQUAKE: both rows by name; one loop of 8 over vecs[0] is
+		{	// TTQuake: both rows by name; one loop of 8 over vecs[0] is
 			// undefined, and gcc 13 cut it to 4
 			out->vecs[0][j] = LittleFloat (in->vecs[0][j]);
 			out->vecs[1][j] = LittleFloat (in->vecs[1][j]);
@@ -743,7 +743,7 @@ Fills in s->texturemins[] and s->extents[]
 ================
 Mod_SetBox
 
-TTQUAKE: a box, from whole units, as R_BoxClip takes it: its centre and
+TTQuake: a box, from whole units, as R_BoxClip takes it: its centre and
 size doubled
 ================
 */
@@ -941,7 +941,7 @@ void Mod_LoadNodes (lump_t *l)
 	for ( i=0 ; i<count ; i++, in++, out++)
 	{
 #ifdef TTQUAKE
-		// TTQUAKE: the box's centre and size, doubled (R_BoxClip)
+		// TTQuake: the box's centre and size, doubled (R_BoxClip)
 		for (j=0 ; j<3 ; j++)
 		{
 			mins[j] = LittleShort (in->mins[j]);
@@ -1001,7 +1001,7 @@ void Mod_LoadLeafs (lump_t *l)
 	for ( i=0 ; i<count ; i++, in++, out++)
 	{
 #ifdef TTQUAKE
-		// TTQUAKE: the box's centre and size, doubled (R_BoxClip)
+		// TTQuake: the box's centre and size, doubled (R_BoxClip)
 		for (j=0 ; j<3 ; j++)
 		{
 			mins[j] = LittleShort (in->mins[j]);
@@ -1208,7 +1208,7 @@ void Mod_LoadPlanes (lump_t *l)
 		Sys_Error ("MOD_LoadBmodel: funny lump size in %s",loadmodel->name);
 	count = l->filelen / sizeof(*in);
 #ifdef TTQUAKE
-	// TTQUAKE: room for the planes it has, not twice that, which nothing
+	// TTQuake: room for the planes it has, not twice that, which nothing
 	// uses; and each in integers, for the hull test (world_tt.S)
 	out = Hunk_AllocName ( count*sizeof(*out), loadname);	
 	iout = Hunk_AllocName ( count*4*sizeof(*iout), loadname);
@@ -1234,7 +1234,7 @@ void Mod_LoadPlanes (lump_t *l)
 		out->type = LittleLong (in->type);
 		out->signbits = bits;
 #ifdef TTQUAKE
-		// TTQUAKE: a slanted plane's normal in 1.14 and its distance in
+		// TTQuake: a slanted plane's normal in 1.14 and its distance in
 		// quarter units; left 0, which the hull test is never sure of, if
 		// the distance won't fit
 		if (out->type >= 3 && fabs (out->dist) < 8000)

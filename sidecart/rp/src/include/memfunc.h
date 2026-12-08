@@ -21,7 +21,7 @@
     COPY_FIRMWARE_TO_RAM_DMA(emulROM, emulROM_length); \
   } while (0)
 
-/* MD/QUAKE: through a pointer GCC can't trace back to the symbol, whose
+/* MD/Quake: through a pointer GCC can't trace back to the symbol, whose
  * declared type (an unsigned int) is not the 64 KB it marks. */
 #define ERASE_FIRMWARE_IN_RAM()                                \
   do {                                                         \

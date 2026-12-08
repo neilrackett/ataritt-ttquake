@@ -44,7 +44,7 @@ typedef struct edict_s
 	
 	float		freetime;			// sv.time when the object was freed
 #ifdef TTQUAKE
-	// TTQUAKE: PF_checkclient's last view point, as the floats' bits, and
+	// TTQuake: PF_checkclient's last view point, as the floats' bits, and
 	// its leaf; the edicts are cleared with each level
 	int			viewpos[3];
 	struct mleaf_s	*viewleaf;

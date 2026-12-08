@@ -1,6 +1,6 @@
 /**
  * @file settings.c
- * Modified: 2026 Neil Rackett, for the ROTT and TTQUAKE Accelerators
+ * Modified: 2026 Neil Rackett, for the ROTT and Quake Accelerators
  */
 
 #include "settings.h"

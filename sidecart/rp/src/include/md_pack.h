@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * File: md_pack.h
- * Description: The level pack in flash (md_pack.c): written as TTQUAKE
+ * Description: The level pack in flash (md_pack.c): written as TTQuake
  *              sends it, read in place over XIP.
  */
 

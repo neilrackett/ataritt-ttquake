@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * File: md_main.c
- * Description: MD/QUAKE command handling, after the ROTT Accelerator's:
+ * Description: MD/Quake command handling, after the ROTT Accelerator's:
  *              the level pack and frames, published in the ROM4 status
  *              block. Platform-free, so EmuMD can run it; emul.c
  *              brings the Pico up and calls it.
@@ -34,7 +34,7 @@
 #define RELEASE_VERSION "dev"
 #endif
 
-#define MD_NAME "TTQUAKE Accelerator"
+#define MD_NAME "Quake Accelerator"
 
 static uintptr_t s_rom_base;
 static volatile uint16_t *s_status;
@@ -353,7 +353,7 @@ void md_main_ready(void) {
    * it. */
   *(volatile uint16_t *)(s_rom_base + MD_READY_OFFSET) =
       (uint16_t)((MD_READY_MAGIC << 8) | MD_READY_MAGIC);
-  DPRINTF("MD/QUAKE %s ready\n", RELEASE_VERSION);
+  DPRINTF("MD/Quake %s ready\n", RELEASE_VERSION);
 }
 
 bool md_main_poll(void) {

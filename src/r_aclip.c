@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -98,7 +98,7 @@ void R_Alias_clip_z (finalvert_t *pfv0, finalvert_t *pfv1, finalvert_t *out)
 
 #ifdef TTQUAKE
 /*
-TTQUAKE: the screen's edges clip in fixed point: the fraction of the way
+TTQuake: the screen's edges clip in fixed point: the fraction of the way
 along the edge in 16.16, and each of the six values moved by it, rounded,
 from a 64-bit product
 */

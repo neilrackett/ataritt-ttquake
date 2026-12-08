@@ -1,4 +1,4 @@
-# Modified: 2026 Neil Rackett, for the ROTT and TTQUAKE Accelerators
+# Modified: 2026 Neil Rackett, for the ROTT and Quake Accelerators
 # Set minimum required version of CMake
 cmake_minimum_required(VERSION 3.26)
 
@@ -79,7 +79,7 @@ pico_sdk_init()
 
 add_subdirectory(settings)
 
-# MD/QUAKE's renderer: id's software renderer, ported to the level pack
+# MD/Quake's renderer: id's software renderer, ported to the level pack
 # (quake/, see md_quake.h). The hot path: -O2 rather than MinSizeRel.
 file(GLOB QUAKE_RENDERER_SOURCES ${CMAKE_CURRENT_LIST_DIR}/quake/*.c)
 set_source_files_properties(${QUAKE_RENDERER_SOURCES} md_video.c PROPERTIES

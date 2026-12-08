@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -564,7 +564,7 @@ R_RecursiveWorldNode
 ================
 R_NodeSide
 
-TTQUAKE: the eye's side of a node's plane, apart from the recursion so
+TTQuake: the eye's side of a node's plane, apart from the recursion so
 that it keeps no FPU register across it: bit 0 set behind the plane,
 bit 1 set where the surfaces facing the eye are drawn (past
 BACKFACE_EPSILON)
@@ -600,7 +600,7 @@ static int __attribute__((noinline)) R_NodeSide (mplane_t *plane)
 ================
 R_BoxClip
 
-TTQUAKE: the planes of clipflags that a box crosses, or -1 if it is wholly
+TTQuake: the planes of clipflags that a box crosses, or -1 if it is wholly
 outside one; the box is a node's, a leaf's or a world face's, its centre
 and size doubled, and the planes r_iclipplanes. The box's nearest and
 furthest corners from a plane are the centre's distance less and plus the
@@ -660,7 +660,7 @@ void R_RecursiveWorldNode (mnode_t *node, int clipflags)
 	if (clipflags)
 	{
 #ifdef TTQUAKE
-		// TTQUAKE: in integers (R_BoxClip)
+		// TTQuake: in integers (R_BoxClip)
 		if ((clipflags = R_BoxClip (node->box, clipflags)) < 0)
 			return;
 	}

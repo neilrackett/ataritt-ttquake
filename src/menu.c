@@ -1509,7 +1509,7 @@ void M_Keys_Key (int k)
 void M_Menu_Video_f (void)
 {
 #ifdef TTQUAKE
-	// TTQUAKE: no video modes menu (TT low is the only mode), so the
+	// TTQuake: no video modes menu (TT low is the only mode), so the
 	// Options menu has no line for it; menu_video would call address 0
 	if (!vid_menudrawfn)
 		return;

@@ -228,7 +228,7 @@ static void R_SetUpFrustumIndexes(void) {
 }
 
 /* As id's R_ViewChanged, for a view at (0, 0) of the chunky buffer and
- * square pixels (TTQUAKE's vid.aspect). */
+ * square pixels (TTQuake's vid.aspect). */
 void R_ViewChanged(void) {
   refdef_t *rd = &r_refdef;
   float screenAspect, verticalFieldOfView, res_scale;

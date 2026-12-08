@@ -4,7 +4,7 @@
  */
 
 /*
- * TTQUAKE's chunky to planar conversions, for TT low: 8 planes, 320-byte
+ * TTQuake's chunky to planar conversions, for TT low: 8 planes, 320-byte
  * scanlines, a 16-pixel group as 8 plane words (pixel 0 in each word's top
  * bit).
  *
@@ -21,6 +21,9 @@
  *
  * c2p_full1 and c2p_half2 are the same with scanlines (vid_tt.c): only the
  * first of each canvas row's two scanlines, which leaves the other black.
+ *
+ * c2p_falcon_full and c2p_falcon_half are those two for a Falcon's page,
+ * where a canvas row is one line: there, they leave none black.
  *
  * All: (src, src pitch, dst, groups, rows), groups and rows at least 1.
  */
@@ -76,8 +79,9 @@
 /* arguments past eleven registers and the return address */
 #define ARG(n)	(48 + 4 * (n))(%sp)
 
-/* FULL n: a canvas row to its first n scanlines (1 or 2) */
-	.macro	FULL lines
+/* FULL n, row: a canvas row to its first n scanlines (1 or 2), row bytes
+ * on from the one before */
+	.macro	FULL lines, row
 	movem.l	%d2-%d7/%a2-%a6,-(%sp)
 	move.l	ARG(0),%a0
 	move.l	ARG(1),%a3
@@ -114,7 +118,7 @@
 	lea	16(%a2),%a2
 	dbra	%d6,2b
 	lea	(%a6,%a3.l),%a0
-	lea	640(%a1),%a1
+	lea	\row(%a1),%a1
 	move.l	%a5,%d7
 	subq.l	#1,%d7
 	move.l	%d7,%a5
@@ -126,10 +130,12 @@
 	.even
 	.globl	c2p_full2
 c2p_full2:
-	FULL	2
+	FULL	2, 640
 
-/* HALF n: a view row to its scanlines 0 to 3 (n 4), or 0 and 2 (n 2) */
-	.macro	HALF lines
+/* HALF n, row: a view row to its two canvas rows, row bytes apart, and
+ * each to its first n / 2 scanlines: 0 to 3 (n 4, row 640), 0 and 2 (n 2,
+ * row 640), or a Falcon's 0 and 1 (n 2, row 320) */
+	.macro	HALF lines, row
 	movem.l	%d2-%d7/%a2-%a6,-(%sp)
 	move.l	ARG(0),%a0
 	move.l	ARG(1),%a3
@@ -166,21 +172,21 @@ c2p_full2:
 	move.l	%d0,328(%a2)
 	move.l	%d2,332(%a2)
 	.endif
-	move.l	%d1,640(%a2)
-	move.l	%d3,644(%a2)
-	move.l	%d0,648(%a2)
-	move.l	%d2,652(%a2)
+	move.l	%d1,\row(%a2)
+	move.l	%d3,\row+4(%a2)
+	move.l	%d0,\row+8(%a2)
+	move.l	%d2,\row+12(%a2)
 	.if	\lines == 4
-	move.l	%d1,960(%a2)
-	move.l	%d3,964(%a2)
-	move.l	%d0,968(%a2)
-	move.l	%d2,972(%a2)
+	move.l	%d1,\row+320(%a2)
+	move.l	%d3,\row+324(%a2)
+	move.l	%d0,\row+328(%a2)
+	move.l	%d2,\row+332(%a2)
 	.endif
 	lea	16(%a2),%a2
 	cmp.l	%a6,%a0
 	bne	2b
 	add.l	%a3,%a0
-	lea	1280(%a1),%a1
+	lea	2*\row(%a1),%a1
 	move.l	%a5,%d7
 	subq.l	#1,%d7
 	move.l	%d7,%a5
@@ -192,14 +198,24 @@ c2p_full2:
 	.even
 	.globl	c2p_half4
 c2p_half4:
-	HALF	4
+	HALF	4, 640
 
 	.even
 	.globl	c2p_full1
 c2p_full1:
-	FULL	1
+	FULL	1, 640
 
 	.even
 	.globl	c2p_half2
 c2p_half2:
-	HALF	2
+	HALF	2, 640
+
+	.even
+	.globl	c2p_falcon_full
+c2p_falcon_full:
+	FULL	1, 320
+
+	.even
+	.globl	c2p_falcon_half
+c2p_falcon_half:
+	HALF	2, 320

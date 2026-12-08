@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -408,7 +408,7 @@ SND_Spatialize
 */
 #ifdef TTQUAKE
 /*
-TTQUAKE: a channel's origin in whole units, and the square of the distance
+TTQuake: a channel's origin in whole units, and the square of the distance
 at which it falls silent, for SND_Spatialize; a sound that doesn't fade
 with distance is heard everywhere
 */
@@ -561,7 +561,7 @@ void S_StartSound(int entnum, int entchannel, sfx_t *sfx, vec3_t origin, float f
 		if (check->sfx == sfx && !check->pos)
 		{
 #ifdef TTQUAKE
-			// TTQUAKE: not rand (): whether the other sound has started
+			// TTQuake: not rand (): whether the other sound has started
 			// depends on how far the mixer has got, so with rand () a build's
 			// speed changed the game's random numbers, and so the game
 			static unsigned	seed = 1;
@@ -632,10 +632,16 @@ void S_ClearBuffer (void)
 #endif
 		return;
 
+#ifdef TTQUAKE
+	// TTQuake: the DMA plays signed bytes, where 0x80 is the lowest level,
+	// not silence: a step to it and back each time a level loaded
+	clear = 0;
+#else
 	if (shm->samplebits == 8)
 		clear = 0x80;
 	else
 		clear = 0;
+#endif
 
 #ifdef _WIN32
 	if (pDSBuf)
@@ -947,7 +953,7 @@ void S_Update_(void)
 // mix ahead of current position
 #ifdef TTQUAKE
 	{
-		// TTQUAKE: at a few frames a second the updates come further apart
+		// TTQuake: at a few frames a second the updates come further apart
 		// than id's 0.1 seconds, and the DMA played what its last pass
 		// left in the ring. Mix ahead by a quarter more than the longest
 		// recent wait between updates, and a 32nd of a second.

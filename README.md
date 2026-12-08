@@ -1,21 +1,21 @@
-# TTQUAKE
+# TTQuake
 
-<img src="./docs/images/ttquake.png" alt="TTQUAKE playing the Necropolis, the shareware episode's third level, in TT low resolution" width="640" height="480"/>
+<img src="./docs/images/ttquake.png" alt="TTQuake playing the Necropolis, the shareware episode's third level, in TT low resolution" width="640" height="480"/>
 
-Quake for the Atari TT, by [Neil Rackett](https://neilrackett.com/atarist)
+Quake for the Atari TT & Falcon, by [Neil Rackett](https://neilrackett.com/atarist)
 
 ## Introduction
 
 Quake, the 1996 first-person shooter, on an Atari TT!
 
-TTQUAKE is a demake of id Software's Quake for the TT030, built from the
-source code id released under the GPL. It plays the single player game
-from the shareware episode's data, in TT low resolution: 256 colours, with
-the 3D view in big pixels and the status bar, menus and console at
-320x240. A TT is a long way short of the Pentium Quake was written for,
-so much of it has been rewritten for the 68030, and a few things are left
-out, but it plays the whole episode: the start map and the eight levels,
-with their monsters, weapons and sound.
+TTQuake is id Software's Quake for the TT030. It plays the single player
+shareware episode. 
+
+A TT is not quite as fast as the Pentium PCs Quake was written for, so it's
+been optimised for the 68030, and a few things were left out so it can play
+the whole episode: the start map and the eight levels, with their monsters,
+weapons and sound, and we've added an optional Quake Accelerator for 
+[SidecarTridge Multi-device](https://store.sidecartridge.com/products/sidecartridge-multi-device) to really make it fly!
 
 - [Playing](docs/playing.md): what it plays and leaves out, controls,
   settings, and running it on a TT
@@ -23,12 +23,12 @@ with their monsters, weapons and sound.
 - [How it works](docs/how-it-works.md): what changed from id's Quake, and
   why
 - [Testing](docs/testing.md): scripted test runs and profiles in Hatari
-- [TTQUAKE Accelerator](sidecart/README.md): firmware for a SidecarTridge
+- [Quake Accelerator](sidecart/README.md): firmware for a SidecarTridge
   Multi-device that draws the 3D view, while the TT runs the rest
 
 ## Run
 
-TTQUAKE plays Quake's own data, which isn't included here. The shareware
+TTQuake plays Quake's own data, which isn't included here. The shareware
 episode is free to download, and `build.sh` fetches it for you. On a Mac or
 Linux:
 
@@ -70,8 +70,11 @@ Every level of the shareware episode loads with 8MB of TT-RAM, and with
 room to spare with 16MB, in Hatari; it has not been tried on a TT. 4MB is
 not enough: a level needs more than that.
 
+It also runs on a Falcon030 with 14MB and a 68881 or 68882, on a VGA
+monitor, an RGB monitor or a TV. That has been tried in Hatari only.
+
 A [SidecarTridge Multi-device](https://sidecartridge.com) with the
-[TTQUAKE Accelerator](sidecart/README.md) can draw the 3D view in the
+[Quake Accelerator](sidecart/README.md) can draw the 3D view in the
 TT's place. It is optional, and so far has been run in an emulator only.
 
 ## Build
@@ -94,7 +97,7 @@ TT's place. It is optional, and so far has been run in an emulator only.
 - [awinquake](https://aminet.net/package/game/shoot/awinquake_src) by
   Peter McGavin, an earlier port to the 68k Amiga, as a reference
 
-TTQUAKE is not affiliated with or endorsed by id Software, whose name, game
+TTQuake is not affiliated with or endorsed by id Software, whose name, game
 and data are the copyright and trademarks of their respective owners. No
 game data is included: `build.sh` downloads the shareware episode from id's
 own release.

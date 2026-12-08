@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -292,7 +292,7 @@ void SV_TouchLinks ( edict_t *ent, areanode_t *node )
 		if (touch == ent)
 			continue;
 #ifdef TTQUAKE
-		// TTQUAKE: the floats compared from their bits (Q_FGT, mathlib.h)
+		// TTQuake: the floats compared from their bits (Q_FGT, mathlib.h)
 		if (!touch->v.touch || !Q_FIS (touch->v.solid, SOLID_TRIGGER))
 			continue;
 		if (Q_FGT (ent->v.absmin[0], touch->v.absmax[0])
@@ -520,7 +520,7 @@ SV_HullPointContents
 ==================
 */
 #if !defined(TTQUAKE) || defined(TT_CHULL)
-// TTQUAKE: in world_tt.S
+// TTQuake: in world_tt.S
 int SV_HullPointContents (hull_t *hull, int num, vec3_t p)
 {
 	float		d;
@@ -651,7 +651,7 @@ qboolean SV_RecursiveHullCheck (hull_t *hull, int num, float p1f, float p2f, vec
 	if (plane->type < 3)
 	{
 #ifdef TTQUAKE
-		// TTQUAKE: the sides from the floats' bits (Q_FORDER), and the
+		// TTQuake: the sides from the floats' bits (Q_FORDER), and the
 		// distances only where the plane splits the line
 		int		d = Q_FORDER (plane->dist);
 		int		o1 = Q_FORDER (p1[plane->type]);
@@ -869,7 +869,7 @@ void SV_ClipToLinks ( areanode_t *node, moveclip_t *clip )
 		next = l->next;
 		touch = EDICT_FROM_AREA(l);
 #ifdef TTQUAKE
-		// TTQUAKE: the floats compared from their bits (Q_FGT, mathlib.h)
+		// TTQuake: the floats compared from their bits (Q_FGT, mathlib.h)
 		if (Q_FIS (touch->v.solid, SOLID_NOT))
 			continue;
 		if (touch == clip->passedict)

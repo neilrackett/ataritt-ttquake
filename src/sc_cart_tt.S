@@ -4,7 +4,7 @@
  */
 
 /*
- * TTQUAKE with a SidecarT: sending commands to the cartridge, and copying
+ * TTQuake with a SidecarT: sending commands to the cartridge, and copying
  * the view it drew from the cartridge to the screen.
  *
  * The commands are atarist-rott's (rott/sidecart_stubs.S, after stdoom's
@@ -18,14 +18,15 @@
  *               long d5)
  *     a command of three longs and a buffer of up to 2048 bytes (even)
  *
- * Both wait sc_timeout passes for the token. TTQUAKE runs in supervisor
+ * Both wait sc_timeout passes for the token. TTQuake runs in supervisor
  * mode, and turns the data cache off around them (sc_tt.c).
  *
  * void sc_copy_rows (const void *src, void *dst, long rows, long bytes,
- *                    long lines)
+ *                    long layout)
  *     rows of the view, each `bytes` of planes (a multiple of 16), to the
- *     screen: each row on the first `lines` of four scanlines (4, or 2 for
- *     scanlines, the first and the third), 1280 bytes a row
+ *     screen, as layout (SC_LAYOUT_*, sc_tt.h) has them: each on four TT
+ *     low scanlines (4), on the first and third of them (2), 1280 bytes a
+ *     row, or on two of a Falcon's lines (1), 640 bytes a row
  *
  * unsigned long sc_cacr_swap (unsigned long keep, unsigned long set)
  *     CACR = (CACR & keep) | set, and the old CACR
@@ -141,8 +142,36 @@ sc_write:
 	movem.l	(%sp)+,%d2-%d7/%a2-%a6
 	rts
 
-/* COPY n: a row of 32-byte groups and a 16-byte tail, written to the
- * scanlines at the offsets given from the registers */
+/* COPY lines, step: each row's 32-byte groups and 16-byte tail to the
+ * screen and to the line step bytes below it, or with lines 4, to the
+ * three below it, step bytes apart; then on to the next row */
+	.macro	COPY lines, step
+1:	move.l	%a6,%d6
+	bra.s	3f
+2:	movem.l	(%a0)+,%d0-%d5/%a3-%a4
+	movem.l	%d0-%d5/%a3-%a4,(%a1)
+	movem.l	%d0-%d5/%a3-%a4,\step(%a1)
+	.if	\lines == 4
+	movem.l	%d0-%d5/%a3-%a4,2*\step(%a1)
+	movem.l	%d0-%d5/%a3-%a4,3*\step(%a1)
+	.endif
+	lea	32(%a1),%a1
+3:	dbf	%d6,2b
+	cmp.w	#0,%a2
+	beq.s	4f
+	movem.l	(%a0)+,%d0-%d3
+	movem.l	%d0-%d3,(%a1)
+	movem.l	%d0-%d3,\step(%a1)
+	.if	\lines == 4
+	movem.l	%d0-%d3,2*\step(%a1)
+	movem.l	%d0-%d3,3*\step(%a1)
+	.endif
+	lea	16(%a1),%a1
+4:	add.l	%a5,%a1
+	subq.l	#1,%d7
+	bne.s	1b
+	.endm
+
 	.globl	sc_copy_rows
 sc_copy_rows:
 	movem.l	%d2-%d7/%a2-%a6,-(%sp)
@@ -158,49 +187,22 @@ sc_copy_rows:
 	move.l	%d0,%a2			/* 16: a tail */
 	lsr.l	#5,%d6			/* 32-byte groups */
 	move.l	%d6,%a6
-	cmp.l	#2,ARG(4)
-	beq	5f
+	cmp.l	#2,ARG(4)		/* SC_LAYOUT_SCANLINES */
+	beq.s	6f
+	cmp.l	#1,ARG(4)		/* SC_LAYOUT_FALCON */
+	beq	7f
 
 	/* four scanlines */
-1:	move.l	%a6,%d6
-	bra.s	3f
-2:	movem.l	(%a0)+,%d0-%d5/%a3-%a4
-	movem.l	%d0-%d5/%a3-%a4,(%a1)
-	movem.l	%d0-%d5/%a3-%a4,LINE_BYTES(%a1)
-	movem.l	%d0-%d5/%a3-%a4,2*LINE_BYTES(%a1)
-	movem.l	%d0-%d5/%a3-%a4,3*LINE_BYTES(%a1)
-	lea	32(%a1),%a1
-3:	dbf	%d6,2b
-	cmp.w	#0,%a2
-	beq.s	4f
-	movem.l	(%a0)+,%d0-%d3
-	movem.l	%d0-%d3,(%a1)
-	movem.l	%d0-%d3,LINE_BYTES(%a1)
-	movem.l	%d0-%d3,2*LINE_BYTES(%a1)
-	movem.l	%d0-%d3,3*LINE_BYTES(%a1)
-	lea	16(%a1),%a1
-4:	add.l	%a5,%a1
-	subq.l	#1,%d7
-	bne.s	1b
+	COPY	4, LINE_BYTES
 	bra.s	9f
 
 	/* two: the first and third */
-5:	move.l	%a6,%d6
-	bra.s	7f
-6:	movem.l	(%a0)+,%d0-%d5/%a3-%a4
-	movem.l	%d0-%d5/%a3-%a4,(%a1)
-	movem.l	%d0-%d5/%a3-%a4,2*LINE_BYTES(%a1)
-	lea	32(%a1),%a1
-7:	dbf	%d6,6b
-	cmp.w	#0,%a2
-	beq.s	8f
-	movem.l	(%a0)+,%d0-%d3
-	movem.l	%d0-%d3,(%a1)
-	movem.l	%d0-%d3,2*LINE_BYTES(%a1)
-	lea	16(%a1),%a1
-8:	add.l	%a5,%a1
-	subq.l	#1,%d7
-	bne.s	5b
+6:	COPY	2, 2*LINE_BYTES
+	bra.s	9f
+
+	/* a Falcon's two, so rows two lines apart */
+7:	lea	-2*LINE_BYTES(%a5),%a5
+	COPY	2, LINE_BYTES
 
 9:	movem.l	(%sp)+,%d2-%d7/%a2-%a6
 	rts

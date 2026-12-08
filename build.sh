@@ -4,7 +4,7 @@
 
 # build.sh [ZIP]
 #
-# Builds TTQUAKE into dist, the folder to copy to the TT: TTQUAKE.TOS and,
+# Builds TTQuake into dist, the folder to copy to the TT: TTQUAKE.TOS and,
 # in its ID1 folder, the shareware episode's PAK0.PAK.
 #
 #   1. Fetches quake106.zip, id Software's shareware Quake 1.06 for DOS,

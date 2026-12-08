@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -77,7 +77,7 @@ qboolean	r_lastvertvalid;
 #ifdef TTQUAKE
 /*
 ================
-TTQUAKE: R_EmitEdge and R_ClipEdge, in fixed point
+TTQuake: R_EmitEdge and R_ClipEdge, in fixed point
 
 Each vertex is transformed and projected once a frame (once for each brush
 model's transform), not once for each edge it ends: its place in view
@@ -913,7 +913,7 @@ void R_RenderFace (msurface_t *fa, int clipflags)
 	r_nearzionly = false;
 	makeleftedge = makerightedge = false;
 #ifdef TTQUAKE
-	// TTQUAKE: the model's tables, the surface's number and the frame's
+	// TTQuake: the model's tables, the surface's number and the frame's
 	// held in locals, and a cached edge taken up here, not in a call
 	{
 		int			*psurfedges, numedges, framecount, surfnum;

@@ -78,7 +78,7 @@ typedef struct
 	vec_t	dist_mult;		// distance multiplier (attenuation/clipK)
 	int		master_vol;		// 0-255 master volume
 #ifdef TTQUAKE
-	short	iorigin[3];		// TTQUAKE: the origin in whole units, and the
+	short	iorigin[3];		// TTQuake: the origin in whole units, and the
 	int		range2;			// square of how far the sound is heard
 #endif
 } channel_t;

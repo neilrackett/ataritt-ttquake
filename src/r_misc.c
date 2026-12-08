@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -309,7 +309,7 @@ void R_TransformFrustum (void)
 ===================
 R_FrustumDists
 
-TTQUAKE: R_TransformFrustum when only modelorg has moved, for a brush model
+TTQuake: R_TransformFrustum when only modelorg has moved, for a brush model
 that doesn't turn: the normals stay.
 ===================
 */
@@ -331,7 +331,7 @@ iclipplane_t	r_iclipplanes[4] __attribute__((aligned(16)));
 ===================
 R_IntClipPlanes
 
-TTQUAKE: view_clipplanes in integers for R_BoxClip's culling, which only
+TTQuake: view_clipplanes in integers for R_BoxClip's culling, which only
 the world needs (not each brush model's transform)
 ===================
 */

@@ -1,6 +1,6 @@
-# Playing TTQUAKE
+# Playing TTQuake
 
-TTQUAKE plays the data of shareware Quake 1.06: `PAK0.PAK`, which
+TTQuake plays the data of shareware Quake 1.06: `PAK0.PAK`, which
 `build.sh` downloads and puts in `dist/ID1` ([building](building.md)).
 
 ## What it plays
@@ -52,7 +52,8 @@ These are the compromises the TT needs, and they are deliberate:
   The setting `sv_holdunseen` changes which monsters are held.
 - No multiplayer: the network and the multiplayer menu do nothing.
 - No CD music: the shareware episode has none.
-- No video modes menu: TT low is the only mode.
+- No video modes menu: TT low is the only mode, and on a Falcon its
+  320x240 in 256 colours.
 
 ## Controls
 
@@ -103,18 +104,19 @@ Type these in the console, or put them in `ID1/AUTOEXEC.CFG`:
 | `r_drawviewmodel 0` or `1` | 0 leaves out the weapon in your hands, which is faster; the status bar still shows which you hold. |
 | `host_maxsteps 1` to `4` | How far the game may move on for each frame drawn, in tenths of a second. 1 (the default) plays in slow motion below ten frames a second, as id's Quake does; 2 to 4 nearer real time, with a few fewer frames a second. |
 | `sv_holdunseen 0` to `2` | Which monsters hold still while out of your sight, until they find you: 2 (the default) those standing guard and those on patrol; 1 those standing guard only, which then wake just as in id's Quake; 0 none, as id's Quake. A lower setting is slower. |
-| `vid_scanlines 0` or `1` | 1 draws every other line of the screen and leaves the rest black, as a 15 kHz monitor shows a picture: darker, but half the writes to the screen, which is faster. |
+| `vid_scanlines 0` or `1` | 1 draws every other line of the screen and leaves the rest black, as a 15 kHz monitor shows a picture: darker, but half the writes to the screen, which is faster. A Falcon's screen has one line a row, so it does nothing there. |
 | `volume 0` to `1` | The sound effects' volume. |
 
-Start TTQUAKE with `-nosound` for no sound at all, and `-sndspeed 6258` for
-sound at 6258 Hz, which takes less of the 68030's time. A program can't be
+Start TTQuake with `-nosound` for no sound at all, and `-sndspeed 6258` for
+sound at 6258 Hz, which takes less of the 68030's time (a TT's only: a
+Falcon has no 6258 Hz). A program can't be
 given a command line when it's a `.TOS`: rename it `TTQUAKE.TTP`, or put
 the words in a file called `ARGS.TXT` beside it.
 
 ## With a SidecarT
 
-A SidecarTridge Multi-device running the TTQUAKE Accelerator draws the 3D
-view, and the TT runs the rest. TTQUAKE uses one when it finds it, and
+A SidecarTridge Multi-device running the Quake Accelerator draws the 3D
+view, and the TT runs the rest. TTQuake uses one when it finds it, and
 draws the view itself when it doesn't. Its console says which. See
 [sidecart/README.md](../sidecart/README.md) to install it, and for its
 settings. It has not yet been run on a real SidecarT.
@@ -128,9 +130,23 @@ settings. It has not yet been run on a real SidecarT.
 - Quake takes the largest block of free memory, less 96 KB, or as many MB
   as `-mem` says. It needs at least 5.3 MB, and a level takes 5 to 6 MB,
   with its sounds and models. With 8 MB of TT-RAM, every level of the
-  shareware episode loads in Hatari; with 16 MB, each loads with more
-  than 5 MB to spare; with 4 MB, none does.
+  shareware episode loads in Hatari; with 16 MB, each loads with about
+  5 MB to spare; with 4 MB, none does.
 - It needs the TT's own video, a VGA monitor for TT low, and a 68030, and
-  stops with a message on any other machine.
+  stops with a message on any machine but a TT or a Falcon.
 - Saved games and `CONFIG.CFG` go in `ID1`, so the folder must be on a
   disk you can write to.
+
+## On a Falcon
+
+- A Falcon030 with 14 MB and a 68881 or 68882, which a Falcon has only
+  if one was fitted. Without one, TTQuake stops with a message. 4 MB is
+  not enough.
+- A VGA monitor shows the screen as on a TT: 320x240, each row two lines.
+  An RGB monitor or a TV shows 240 lines where TOS shows 200, so the top
+  and bottom rows may be under the screen's edges. Where TOS's screen
+  can't be made taller, the console says so, and the bottom 40 rows don't
+  show.
+- The colours are Quake's own to 6 bits each, where a TT's are 4.
+- Sound is 8-bit mono at 12517 Hz, as on a TT.
+- It has been run in Hatari only.

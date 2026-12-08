@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * File: quake_md_protocol.h
- * Description: TTQUAKE <-> TTQUAKE Accelerator (MD/QUAKE) protocol: the
+ * Description: TTQuake <-> Quake Accelerator (MD/Quake) protocol: the
  *              layout of the cartridge window, the status words, the
  *              commands, the records of a frame and the level pack. One
- *              header for both sides: TTQUAKE (m68k, big-endian) and the
+ *              header for both sides: TTQuake (m68k, big-endian) and the
  *              firmware (RP2040 and EmuMD, little-endian).
  *
  * After atarist-rott's rott_md_protocol.h, whose transport this is.
@@ -285,7 +285,7 @@
 /* ------------------------------------------------------------------ */
 /* The level pack                                                       */
 /* ------------------------------------------------------------------ */
-/* Built by TTQUAKE from the models it has loaded, written to the MD's
+/* Built by TTQuake from the models it has loaded, written to the MD's
  * flash and read there in place. Little-endian; every offset is in bytes
  * from the pack's start and a multiple of 4. The header is the first
  * MD_PACK_HEADER_BYTES. */

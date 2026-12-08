@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -530,7 +530,7 @@ void D_PolysetSetUpForLineScan(fixed8_t startvertu, fixed8_t startvertv,
 ================
 D_PolysetCalcGradients
 
-TTQUAKE: in integers. Each step is (a*b - c*d) / d_xdenom, the products
+TTQuake: in integers. Each step is (a*b - c*d) / d_xdenom, the products
 64 bits, one 64/32 divide (id's took the FPU two conversions and four
 operations each, and a divide); the light's rounded up, as id's ceil.
 ================
@@ -633,7 +633,7 @@ void D_PolysetCalcGradients (int skinwidth)
 	t0 = r_p0[4] - r_p2[4];
 	t1 = r_p1[4] - r_p2[4];
 #ifdef TTQUAKE
-	// TTQUAKE: ceil without the library's, which sets the FPU's rounding
+	// TTQuake: ceil without the library's, which sets the FPU's rounding
 	{
 		float	f;
 		int		i;

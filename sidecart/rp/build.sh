@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the MD/QUAKE RP2040 firmware. From the ROTT Accelerator's, itself
+# Build the MD/Quake RP2040 firmware. From the ROTT Accelerator's, itself
 # from md-doom's rp/build.sh.
 # Copyright (C) 2026 Neil Rackett
 # SPDX-License-Identifier: GPL-3.0-or-later

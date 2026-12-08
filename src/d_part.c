@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -58,7 +58,7 @@ D_DrawParticle
 */
 #ifdef TTQUAKE
 /*
-TTQUAKE: in integers, from the particle's iorg and R_DrawParticles' view
+TTQuake: in integers, from the particle's iorg and R_DrawParticles' view
 (r_pimat, r_piorg): the difference in eighths of a unit, so the view
 space in 2^-16 units, and u, v and izi as id's floats give them, but for
 the odd pixel at the view's edge

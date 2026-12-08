@@ -4,10 +4,11 @@
  */
 
 /*
- * TTQUAKE: what the TT's own drivers (sys_tt.c, vid_tt.c, in_tt.c,
+ * TTQuake: what the TT's own drivers (sys_tt.c, vid_tt.c, in_tt.c,
  * snd_tt.c and c2p_tt.S) share. The game runs in supervisor mode from
  * start to finish, so the drivers read and write the hardware and TOS's
- * system variables directly.
+ * system variables directly. A Falcon with an FPU runs it too: the
+ * drivers say where it differs (tt_falcon).
  */
 
 #ifndef TT_H
@@ -17,12 +18,26 @@
 #define TT_HZ200        (*(volatile unsigned long *)0x4BAL)    /* 200 Hz clock */
 #define TT_FRCLOCK      (*(volatile unsigned long *)0x466L)    /* VBL count */
 
+/* sys_tt.c: a Falcon, not a TT */
+extern int tt_falcon;
+
 /* Memory: TT-RAM where there is some, else ST-RAM; ST-RAM for what the
  * video and DMA sound read. Blocks start on 16 bytes. Never freed but by
  * the program's end. */
 void *TT_AllocAny (long size);
 void *TT_AllocST (long size);
-long TT_FreeAny (void);			/* largest block TT_AllocAny could give */
+long TT_FreeAny (void);			/* largest block TT_AllocAny could give, less
+								   the ST-RAM the screens and sound need if
+								   it is ST-RAM */
+
+/* The game's stack. id's renderer keeps its work there: the edges and
+ * surfaces (R_EdgeDrawing, 125 KB), and the spans (R_ScanEdges, 47 KB) or
+ * a brush model's clipped edges (R_DrawSolidClippedSubmodelPolygons,
+ * 49 KB, and its recursion through the BSP): 177 KB at most in mem.txt. It
+ * was 192 KB with id's warp buffer (63 KB) on it too, and the spans ran
+ * over the end of the program's BSS. */
+#define GAME_STACK	(224 * 1024L)
+long TT_StackUsed (void);		/* the most of it used yet */
 
 /* Called by Sys_Quit and Sys_Error, and by TOS's terminate vector if the
  * program ends any other way: puts the machine back as it was */
@@ -38,11 +53,14 @@ void IN_TT_SendKeyEvents (void);
 /* snd_tt.c */
 void SND_TT_Restore (void);
 
-/* c2p_tt.S: 8 planes, TT low's 320-byte scanlines. A group is 16 screen
+/* c2p_tt.S: 8 planes, 320-byte scanlines: TT low's, two a canvas row, or
+ * a Falcon's, one a canvas row (c2p_falcon_*). A group is 16 screen
  * pixels: 16 bytes of the canvas, or 8 of the 3D view each shown twice. */
 void c2p_full2 (const unsigned char *src, long srcpitch, unsigned char *dst, long groups, long rows);
 void c2p_half4 (const unsigned char *src, long srcpitch, unsigned char *dst, long groups, long rows);
 void c2p_full1 (const unsigned char *src, long srcpitch, unsigned char *dst, long groups, long rows);
 void c2p_half2 (const unsigned char *src, long srcpitch, unsigned char *dst, long groups, long rows);
+void c2p_falcon_full (const unsigned char *src, long srcpitch, unsigned char *dst, long groups, long rows);
+void c2p_falcon_half (const unsigned char *src, long srcpitch, unsigned char *dst, long groups, long rows);
 
 #endif

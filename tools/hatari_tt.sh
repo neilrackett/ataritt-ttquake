@@ -10,9 +10,14 @@
 # at the same clock (it doesn't count every wait the TT's memory makes), so
 # 16 MHz under Hatari is closer to a real TT than 32 is.
 #
-# Environment: TOS (default: "tmp/tos/TOS 3.06 - UK.img"), HATARI (default:
-# hatari on the PATH, else the Mac app), CLOCK (the CPU's MHz; default 16),
-# TTRAM (MB of TT-RAM; default 16), STRAM (MB of ST-RAM; default 2), DATA
+# With MACHINE=falcon, a Falcon instead: TOS 4.04, 14 MB of ST-RAM, a 68882
+# (FPU=none for a Falcon without one) and MONITOR (vga, the default, rgb or
+# tv), the CPU at 16 MHz, as a Falcon's is.
+#
+# Environment: TOS (default: "tmp/tos/TOS 3.06 - UK.img", or a Falcon's
+# "tmp/tos/TOS 4.04 - UK.img"), HATARI (default: hatari on the PATH, else
+# the Mac app), CLOCK (the CPU's MHz; default 16), TTRAM (MB of TT-RAM;
+# default 16), STRAM (MB of ST-RAM; default 2, a Falcon's 14), DATA
 # (default: tmp, where tmp/ID1 holds the game data), MDFW (a SidecarT's
 # firmware built for EmuMD, such as sidecart/build/ttquake-accelerator.mdfw:
 # HATARI is then EmuMD's, or EMUMD_HATARI, and MD_FLAGS put the firmware on
@@ -21,7 +26,17 @@
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 DATA=${DATA:-$HERE/tmp}
 HATARI=${HATARI:-$(command -v hatari || echo /Applications/Hatari.app/Contents/MacOS/hatari)}
-TOS=${TOS:-$HERE/tmp/tos/TOS 3.06 - UK.img}
+if [ "${MACHINE:-tt}" = falcon ]; then
+  TOS=${TOS:-$HERE/tmp/tos/TOS 4.04 - UK.img}
+  # --fpu after --machine, which takes the FPU away, as a stock Falcon has
+  # none
+  MACHINE_FLAGS=(--machine falcon --memsize "${STRAM:-14}" --ttram 0 --fpu "${FPU:-68882}"
+    --monitor "${MONITOR:-vga}")
+else
+  TOS=${TOS:-$HERE/tmp/tos/TOS 3.06 - UK.img}
+  MACHINE_FLAGS=(--machine tt --memsize "${STRAM:-2}" --ttram "${TTRAM:-16}" --addr24 off
+    --fpu 68882 --monitor vga)
+fi
 [ -f "$TOS" ] || { echo "No TOS image at $TOS: set TOS to one (docs/building.md)." >&2; exit 1; }
 MD_FLAGS=()
 if [ -n "${MDFW:-}" ]; then
@@ -33,6 +48,5 @@ if [ -n "${MDFW:-}" ]; then
   MD_FLAGS=(--md-firmware "$MDFW")
   for o in ${MDOPT:-}; do MD_FLAGS+=(--md-option "$o"); done
 fi
-HATARI_FLAGS=(--tos "$TOS" --machine tt --memsize "${STRAM:-2}" --ttram "${TTRAM:-16}" --addr24 off
-  --fpu 68882 --mmu off --monitor vga --cpu-exact on --data-cache on --fast-boot on
-  --confirm-quit false --cpuclock "${CLOCK:-16}")
+HATARI_FLAGS=(--tos "$TOS" "${MACHINE_FLAGS[@]}" --mmu off --cpu-exact on --data-cache on
+  --fast-boot on --confirm-quit false --cpuclock "${CLOCK:-16}")

@@ -21,7 +21,7 @@ For each level, in KB:
   what the renderer works out from it (extents, texture minimums, a box,
   flags).
 - light: the lightmaps.
-- tex: the textures without mip 0 (TTQUAKE's view is 160x120 at most,
+- tex: the textures without mip 0 (TTQuake's view is 160x120 at most,
   where d_mipcap 1 loses little).
 - models: the alias models and sprites it loads, but player.mdl, which a
   single player game doesn't draw, with skins at half size.

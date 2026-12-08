@@ -140,11 +140,11 @@ cvar_t	r_numedges = {"r_numedges", "0"};
 cvar_t	r_aliastransbase = {"r_aliastransbase", "200"};
 cvar_t	r_aliastransadj = {"r_aliastransadj", "100"};
 #ifdef TTQUAKE
-// TTQUAKE: a muzzle flash lights the walls only with r_muzzlelight 1. It
+// TTQuake: a muzzle flash lights the walls only with r_muzzlelight 1. It
 // lasts a frame, and lighting the walls around makes their surfaces again
 // twice, to light them and to take the light off; it still lights models.
 cvar_t	r_muzzlelight = {"r_muzzlelight", "0", true};
-// TTQUAKE: with r_flatlightstyles 1, the default, a light that flickers or
+// TTQuake: with r_flatlightstyles 1, the default, a light that flickers or
 // pulses stays at its average brightness (R_AnimateLight), so the surfaces
 // it lights aren't made again each time it changes: in E1M1 that was most
 // of the surfaces made. 0 animates them, as id's Quake does.
@@ -263,7 +263,7 @@ void R_Init (void)
 
 	D_Init ();
 #ifdef TTQUAKE
-	SC_Init ();		// TTQUAKE: a SidecarT to draw the view
+	SC_Init ();		// TTQuake: a SidecarT to draw the view
 #endif
 }
 
@@ -332,7 +332,7 @@ void R_NewMap (void)
 CreatePassages ();
 #endif
 #ifdef TTQUAKE
-	SC_NewMap ();	// TTQUAKE: the level to the SidecarT
+	SC_NewMap ();	// TTQuake: the level to the SidecarT
 #endif
 }
 
@@ -1001,9 +1001,15 @@ r_refdef must be set before the first call
 */
 void R_RenderView_ (void)
 {
+#ifdef TTQUAKE
+	// TTQuake never warps the view (R_SetupFrame), so it needs no buffer
+	// to warp from: 63 KB less of the stack
+	r_warpbuffer = NULL;
+#else
 	byte	warpbuffer[WARP_WIDTH * WARP_HEIGHT];
 
 	r_warpbuffer = warpbuffer;
+#endif
 
 	if (r_timegraph.value || r_speeds.value || r_dspeeds.value)
 		r_time1 = Sys_FloatTime ();

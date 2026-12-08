@@ -776,7 +776,7 @@ void PF_checkclient (void)
 	self = PROG_TO_EDICT(pr_global_struct->self);
 	VectorAdd (self->v.origin, self->v.view_ofs, view);
 #ifdef TTQUAKE
-	// TTQUAKE: each monster asks this each time it thinks, from where it
+	// TTQuake: each monster asks this each time it thinks, from where it
 	// stands, and Mod_PointInLeaf goes deep; the leaf is kept until it moves
 	{
 		int	*v = (int *)view;

@@ -44,7 +44,7 @@ extern	int nanmask;
 #define VectorCopy(a,b) {b[0]=a[0];b[1]=a[1];b[2]=a[2];}
 
 #ifdef TTQUAKE
-// TTQUAKE: a float's bits as an int that orders as the float does, -0 as
+// TTQuake: a float's bits as an int that orders as the float does, -0 as
 // 0: which side of an axial plane a point is on, with no 68882 instruction
 static inline int Q_FOrderBits (int i)
 {
@@ -93,7 +93,7 @@ float	anglemod(float a);
 
 
 #ifdef TTQUAKE
-// TTQUAKE: an axial plane compared from the floats' bits (Q_FORDER)
+// TTQuake: an axial plane compared from the floats' bits (Q_FORDER)
 #define BOX_ON_PLANE_SIDE(emins, emaxs, p)	\
 	(((p)->type < 3)?						\
 	(										\

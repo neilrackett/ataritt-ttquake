@@ -40,7 +40,7 @@ typedef struct particle_s
 {
 // driver-usable fields
 #ifdef TTQUAKE
-	// TTQUAKE: each float shares its room with the fixed point made from it
+	// TTQuake: each float shares its room with the fixed point made from it
 	// the first frame the particle is drawn (while fresh), and used after:
 	// org, vel and ramp in 16.16
 	union { vec3_t org; int iorg[3]; };
@@ -157,7 +157,7 @@ extern int		d_con_indirect;	// if 0, Quake will draw console directly
 
 extern vec3_t	r_pright, r_pup, r_ppn;
 #ifdef TTQUAKE
-// TTQUAKE: R_DrawParticles' view for D_DrawParticle: its rows in 1.13, the
+// TTQuake: R_DrawParticles' view for D_DrawParticle: its rows in 1.13, the
 // eye in 16.16, and the projection's scales and centre in 16.16
 extern int		r_pimat[3][3], r_piorg[3];
 extern int		r_pixs, r_piys, r_pixc, r_piyc;

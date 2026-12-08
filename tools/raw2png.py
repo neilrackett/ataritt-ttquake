@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Neil Rackett
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""raw2png.py SRC DST: writes every SHOT*.RAW that TTQUAKE's ttshot command
+"""raw2png.py SRC DST: writes every SHOT*.RAW that TTQuake's ttshot command
 dumped in SRC (the TT palette's 256 words, then a TT low page: 320x480,
 8 planes, 16-pixel groups of 8 plane words) as a 320x480 PNG in DST."""
 import glob, os, sys

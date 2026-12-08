@@ -1,4 +1,4 @@
-# MD/QUAKE: the TTQUAKE Accelerator, Multi-device microfirmware.
+# MD/Quake: the Quake Accelerator, Multi-device microfirmware.
 # Copyright (C) 2026 Neil Rackett
 # SPDX-License-Identifier: GPL-3.0-or-later
 #

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 Neil Rackett (the TTQUAKE changes)
+ * Copyright (C) 2026 Neil Rackett (the TTQuake changes)
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /*
@@ -48,7 +48,7 @@ vec3_t			r_pright, r_pup, r_ppn;
 
 #ifdef TTQUAKE
 /*
-TTQUAKE: r_particles N keeps one particle in N of those an effect makes
+TTQuake: r_particles N keeps one particle in N of those an effect makes
 (0, none): each costs a transform and a divide to draw and to move, and at
 160 pixels across half of them still fill an explosion. A rocket's trail
 spaces its particles N times as far apart instead.
@@ -182,7 +182,7 @@ void R_EntityParticles (entity_t *ent)
 if (!avelocities[0][0])
 {
 for (i=0 ; i<NUMVERTEXNORMALS*3 ; i++)
-avelocities[i/3][i%3] = (rand()&255) * 0.01;	// TTQUAKE: in bounds, which gcc 13 needs
+avelocities[i/3][i%3] = (rand()&255) * 0.01;	// TTQuake: in bounds, which gcc 13 needs
 }
 
 
@@ -759,7 +759,7 @@ extern	cvar_t	sv_gravity;
 
 #ifdef TTQUAKE
 /*
-TTQUAKE: particles move and are drawn in fixed point, each made from the
+TTQuake: particles move and are drawn in fixed point, each made from the
 floats the effects give it the first time it is drawn: a particle's
 floats took a hundred 68882 instructions a frame, to move and draw it,
 and its colour was converted again for each pixel. When it dies is still
