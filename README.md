@@ -75,14 +75,20 @@ A [SidecarTridge Multi-device](https://sidecartridge.com) with
 It needs about 30MB free on its microSD card, where TTQuake copies the
 game's data the first time.
 
-## Build
+## Installing
 
-1. Install [atarist-toolkit-docker](https://github.com/neilrackett/atarist-toolkit-docker),
-   whose `stcmd` carries the gcc 13 `m68k-atari-mintelf` cross compiler,
-   and `curl`, `unzip` and `lha`
+Head over to the [release page](http://neilrackett.com/atarist/ataritt-ttquake), then:
+
+1. Copy `TTQUAKE.TOS` to your hard disk
+2. Extract the `ID1` folder from `quake106.zip` and copy it to the same place on your hard disk
+3. Install Quake Accelerator from the [SidecarTridge Multi-device app store](https://md-store.sidecartridge.com/#atari-st), or copy the `uf2` and `json` files below to `apps` on your SD card (optional)
+4. Run `TTQUAKE.TOS` from GEM Desktop and enjoy!
+
+## Building
+
+1. Install [atarist-toolkit-docker](https://github.com/sidecartridge/atarist-toolkit-docker)
 1. Open the command line and navigate to the project directory
-1. Run `./build.sh` to fetch Xpad (a submodule) and the shareware data,
-   and compile the game
+1. Run `./build.sh` to fetch Xpad (a submodule) and the shareware data, and compile the game
 1. `TTQUAKE.TOS` and its `ID1` folder will be created in `dist`
 
 `stcmd make` compiles the program alone, into `dist/TTQUAKE.TOS`.
