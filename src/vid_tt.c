@@ -478,7 +478,6 @@ void VID_Init (unsigned char *palette)
 
 	canvas = Hunk_HighAllocName (CANVAS_W * CANVAS_H, "canvas");
 	viewbuf = Hunk_HighAllocName (VIEW_W * VIEW_H, "view");
-	zbuf = Hunk_HighAllocName (VIEW_W * VIEW_H * sizeof (short), "zbuffer");
 	memset (canvas, 0, CANVAS_W * CANVAS_H);
 	memset (viewbuf, 0, VIEW_W * VIEW_H);
 
@@ -486,17 +485,24 @@ void VID_Init (unsigned char *palette)
 	vid.rowbytes = vid.conrowbytes = CANVAS_W;
 	vid.direct = NULL;
 
-	d_pzbuffer = zbuf;
-	// the surface cache: 256 KB, or with 16 MB of TT-RAM, 1 MB, which
-	// makes a surface again a little less often (demo1 a percent faster)
-	i = COM_CheckParm ("-surfcachesize");
-	if (i && i < com_argc - 1)
-		size = Q_atoi (com_argv[i + 1]) * 1024;
-	else if (host_parms.memsize >= 12 * 1024 * 1024)
-		size = 1024 * 1024;
-	else
-		size = 256 * 1024;
-	D_InitCaches (Hunk_HighAllocName (size, "surfcache"), size);
+	// the z buffer and the surface cache: 256 KB, or with 16 MB of TT-RAM,
+	// 1 MB, which makes a surface again a little less often (demo1 a
+	// percent faster); in lean mode (tt.h) the TT draws no 3D, and has
+	// neither
+	if (!tt_lean)
+	{
+		zbuf = Hunk_HighAllocName (VIEW_W * VIEW_H * sizeof (short),
+				"zbuffer");
+		d_pzbuffer = zbuf;
+		i = COM_CheckParm ("-surfcachesize");
+		if (i && i < com_argc - 1)
+			size = Q_atoi (com_argv[i + 1]) * 1024;
+		else if (host_parms.memsize >= 12 * 1024 * 1024)
+			size = 1024 * 1024;
+		else
+			size = 256 * 1024;
+		D_InitCaches (Hunk_HighAllocName (size, "surfcache"), size);
+	}
 
 	// the pages: on 256 bytes, as the video base's low byte isn't on every
 	// machine

@@ -58,7 +58,7 @@ Beside Quake's own console commands, TTQuake has these for testing:
 | --- | --- |
 | `ttshot` | saves the screen on show and the palette as `SHOTnn.RAW`, beside the program; the test script turns them into PNGs (`tools/raw2png.py`) |
 | `ttbench FRAMES [quit]` | once the console has gone, plays FRAMES frames, walking forward for 20 and turning right for 9, round and round, and logs the frames a second; with `quit`, quits after |
-| `ttmem [all]` | logs the hunk's size, what its low and high ends hold, what the cache holds and what is free, and the most of the game's stack used so far; with `all`, every block and cache entry |
+| `ttmem [all]` | logs the hunk's size, what its low and high ends hold, the most they have held together since the last `ttmem` (the least the hunk could be, as the cache gives way), what the cache holds and what is free, in the hunk and in the other RAM, and the most of the game's stack used so far; with `all`, every block and cache entry |
 
 ## Checking the drawing
 
@@ -100,6 +100,11 @@ profiles the 100 frames of `play`. It writes:
 Hatari runs the same way every time, so a profile changes only when the
 program does. To time two builds against each other, run the same script
 with each, one at a time.
+
+`tools/fpcc.py` lists the branches on the 68882's condition codes that
+follow a call with no FPU instruction between, in `build/*.o`: GCC 13's
+way of comparing a float a function returned without testing it (see
+[How it works](how-it-works.md#a-bug-of-gccs)). It should list none.
 
 To profile a piece of a function on its own, make it a function of its own
 with `__attribute__((noinline))`; otherwise GCC folds it into its caller,

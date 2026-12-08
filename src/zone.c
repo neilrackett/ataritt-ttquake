@@ -284,6 +284,14 @@ int		hunk_high_used;
 qboolean	hunk_tempactive;
 int		hunk_tempmark;
 
+#ifdef TTQUAKE
+// TTQuake: the most the hunk has held, low and high, since ttmem last said:
+// the least it could be, as the cache gives way
+static int	hunk_most;
+#define	HUNK_MOST()	if (hunk_low_used + hunk_high_used > hunk_most) \
+						hunk_most = hunk_low_used + hunk_high_used
+#endif
+
 void R_FreeTextures (void);
 
 /*
@@ -417,6 +425,9 @@ void *Hunk_AllocName (int size, char *name)
 	
 	h = (hunk_t *)(hunk_base + hunk_low_used);
 	hunk_low_used += size;
+#ifdef TTQUAKE
+	HUNK_MOST ();
+#endif
 
 	Cache_FreeLow (hunk_low_used);
 
@@ -508,6 +519,9 @@ void *Hunk_HighAllocName (int size, char *name)
 	}
 
 	hunk_high_used += size;
+#ifdef TTQUAKE
+	HUNK_MOST ();
+#endif
 	Cache_FreeHigh (hunk_high_used);
 
 	h = (hunk_t *)(hunk_base + hunk_size - hunk_high_used);
@@ -570,6 +584,17 @@ cache_system_t *Cache_TryAlloc (int size, qboolean nobottom);
 
 cache_system_t	cache_head;
 
+#ifdef TTQUAKE
+// TTQuake: a second place for the cache beside the hunk's free space: on a
+// TT, the ST-RAM the hunk in TT-RAM leaves (Cache_Arena). Its entries are
+// in a ring of their own, in the order of their addresses, and in the one
+// LRU list with the hunk's.
+static cache_system_t	arena_head;
+static byte		*arena_base, *arena_end;
+
+static cache_system_t *Cache_TryArena (int size);
+#endif
+
 /*
 ===========
 Cache_Move
@@ -581,6 +606,10 @@ void Cache_Move ( cache_system_t *c)
 
 // we are clearing up space at the bottom, so only allocate it late
 	new = Cache_TryAlloc (c->size, true);
+#ifdef TTQUAKE
+	if (!new)
+		new = Cache_TryArena (c->size);
+#endif
 	if (new)
 	{
 //		Con_Printf ("cache_move ok\n");
@@ -689,7 +718,11 @@ cache_system_t *Cache_TryAlloc (int size, qboolean nobottom)
 	if (!nobottom && cache_head.prev == &cache_head)
 	{
 		if (hunk_size - hunk_high_used - hunk_low_used < size)
+#ifdef TTQUAKE
+			return NULL;	// the arena may have room (Cache_Alloc)
+#else
 			Sys_Error ("Cache_TryAlloc: %i is greater then free hunk", size);
+#endif
 
 		new = (cache_system_t *) (hunk_base + hunk_low_used);
 		memset (new, 0, sizeof(*new));
@@ -752,6 +785,54 @@ cache_system_t *Cache_TryAlloc (int size, qboolean nobottom)
 	return NULL;		// couldn't allocate
 }
 
+#ifdef TTQUAKE
+/*
+============
+Cache_TryArena
+
+TTQuake: as Cache_TryAlloc, in the arena: the first space big enough
+============
+*/
+static cache_system_t *Cache_TryArena (int size)
+{
+	cache_system_t	*cs, *new;
+	byte			*end;
+
+	new = (cache_system_t *)arena_base;
+	for (cs = arena_head.next ; ; cs = cs->next)
+	{
+		end = cs == &arena_head ? arena_end : (byte *)cs;
+		if (end - (byte *)new >= size)
+		{
+			memset (new, 0, sizeof(*new));
+			new->size = size;
+			new->next = cs;
+			new->prev = cs->prev;
+			cs->prev->next = new;
+			cs->prev = new;
+			Cache_MakeLRU (new);
+			return new;
+		}
+		if (cs == &arena_head)
+			return NULL;
+		new = (cache_system_t *)((byte *)cs + cs->size);
+	}
+}
+
+/*
+============
+Cache_Arena
+
+TTQuake: size bytes at base for the cache too, given before Host_Init
+============
+*/
+void Cache_Arena (void *base, int size)
+{
+	arena_base = base;
+	arena_end = (byte *)base + (size & ~15);
+}
+#endif
+
 /*
 ============
 Cache_Flush
@@ -763,6 +844,10 @@ void Cache_Flush (void)
 {
 	while (cache_head.next != &cache_head)
 		Cache_Free ( cache_head.next->user );	// reclaim the space
+#ifdef TTQUAKE
+	while (arena_head.next != &arena_head)
+		Cache_Free ( arena_head.next->user );
+#endif
 }
 
 
@@ -780,6 +865,10 @@ void Cache_Print (void)
 	{
 		Con_Printf ("%8i : %s\n", cd->size, cd->name);
 	}
+#ifdef TTQUAKE
+	for (cd = arena_head.next ; cd != &arena_head ; cd = cd->next)
+		Con_Printf ("%8i : %s\n", cd->size, cd->name);
+#endif
 }
 
 /*
@@ -814,15 +903,16 @@ Cache_Init
 ============
 Cache_Mem_f
 
-ttmem: what the hunk holds, low and high, what the cache does, and how
-deep the game's stack has been; with "all", each of the hunk's
-allocations and the cache's entries too
+ttmem: what the hunk holds, low and high, and the most it has held since
+the last ttmem, what the cache holds there and in the arena, and how deep
+the game's stack has been; with "all", each of the hunk's allocations and
+the cache's entries too
 ============
 */
 static void Cache_Mem_f (void)
 {
 	cache_system_t	*cs;
-	int				n = 0, sum = 0;
+	int				n = 0, sum = 0, an = 0, asum = 0;
 	qboolean		all = Cmd_Argc () > 1 && !Q_strcmp (Cmd_Argv (1), "all");
 
 	if (all)
@@ -834,9 +924,23 @@ static void Cache_Mem_f (void)
 		if (all)
 			Con_Printf ("cache %8i %s\n", cs->size, cs->name);
 	}
+	for (cs = arena_head.next ; cs != &arena_head ; cs = cs->next)
+	{
+		an++;
+		asum += cs->size;
+		if (all)
+			Con_Printf ("arena %8i %s\n", cs->size, cs->name);
+	}
 	Con_Printf ("ttmem: hunk %i, low %i, high %i, cache %i in %i, free %i\n",
 		hunk_size, hunk_low_used, hunk_high_used, sum, n,
 		hunk_size - hunk_low_used - hunk_high_used - sum);
+	Con_Printf ("ttmem: the most held %i\n", hunk_most);
+	hunk_most = 0;
+	HUNK_MOST ();
+	if (arena_base)
+		Con_Printf ("ttmem: arena %i, cache %i in %i, free %i\n",
+			(int)(arena_end - arena_base), asum, an,
+			(int)(arena_end - arena_base) - asum);
 	Con_Printf ("ttmem: stack %li of %li\n", TT_StackUsed (), GAME_STACK);
 }
 #endif
@@ -845,6 +949,9 @@ void Cache_Init (void)
 {
 	cache_head.next = cache_head.prev = &cache_head;
 	cache_head.lru_next = cache_head.lru_prev = &cache_head;
+#ifdef TTQUAKE
+	arena_head.next = arena_head.prev = &arena_head;
+#endif
 
 	Cmd_AddCommand ("flush", Cache_Flush);
 #ifdef TTQUAKE
@@ -922,6 +1029,10 @@ void *Cache_Alloc (cache_user_t *c, int size, char *name)
 	while (1)
 	{
 		cs = Cache_TryAlloc (size, false);
+#ifdef TTQUAKE
+		if (!cs)
+			cs = Cache_TryArena (size);
+#endif
 		if (cs)
 		{
 			strncpy (cs->name, name, sizeof(cs->name)-1);

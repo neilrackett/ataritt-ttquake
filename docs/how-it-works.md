@@ -247,20 +247,50 @@ its updates, and a 32nd of a second (`snd_dma.c`).
 
 ## Memory
 
-The program and Quake's hunk go in TT-RAM, the two screens and the sound
-buffer in ST-RAM. The hunk takes the largest free block. A shareware level
-takes 5 to 6 MB of it, with its sounds and models (the `ttmem` command
-shows what each part takes), so 4 MB of TT-RAM is not enough. With 8 MB
-the hunk is 7.0 MB, and every level loads: the cache for sounds and models
-fills what a level leaves, and gives up the oldest when it needs room.
-With 16 MB the hunk is 15.4 MB, and the cache keeps every level's sounds
-and models with about 5 MB to spare. The game runs on a stack of its own,
-224 KB, as id's renderer keeps its largest arrays there; id's buffer for
-warping the view under water isn't among them, as TTQuake doesn't warp
-it. The
-surface cache is 256 KB; with 16 MB it is 1 MB, and surfaces are made
-again less often. id's code made room for twice the planes a level has,
-and used half; TTQuake makes room for those it has (`model.c`).
+The program and Quake's hunk go in the larger of TT-RAM and what the two
+screens and the sound buffer leave of ST-RAM: on a TT with TT-RAM, in
+TT-RAM. The cache for sounds and models fills what a level leaves of the
+hunk, and then the other RAM's largest block (`Cache_Arena`, `zone.c`):
+on a TT, about 1.4 MB of its 2 MB of ST-RAM. It gives up the oldest when
+it needs room. A shareware level takes 5 to 6 MB, with its sounds and
+models (the `ttmem` command shows what each part takes). With 8 MB of
+TT-RAM the hunk is 6.6 MB, and every level loads. With 16 MB the hunk is
+14.6 MB, and the cache keeps every level's sounds and models with about
+5 MB to spare. id's Quake read a map whole into the hunk before it
+unpacked it, 1.4 MB for `start`; TTQuake reads it a lump at a time, and
+its textures one at a time (`Mod_LoadBrushModel`, `model.c`).
+
+The game runs on a stack of its own, 224 KB, as id's renderer keeps its
+largest arrays there; id's buffer for warping the view under water isn't
+among them, as TTQuake doesn't warp it. The surface cache is 256 KB; with
+16 MB it is 1 MB, and surfaces are made again less often. id's code made
+room for twice the planes a level has, and used half; TTQuake makes room
+for those it has (`model.c`).
+
+### Lean, with the Quake Accelerator
+
+To draw, TTQuake needs a hunk of 5.3 MB, as id's Quake does. With less,
+or with `-lean`, `main` (`sys_tt.c`) looks for the Quake Accelerator
+before anything else, and if it answers, TTQuake runs lean (`tt_lean`,
+`tt.h`): the TT keeps only what the game needs, and the cartridge draws.
+
+- A map's vertices, edges, faces, marks and light are left out; its
+  planes, texture axes, visibility, leaves, nodes, clip hulls, entities
+  and submodels are loaded, and its textures without their pixels
+  (`model.c`).
+- An alias model is loaded without its skins.
+- There is no z buffer or surface cache (`vid_tt.c`), and there are 512
+  particles (`r_part.c`).
+- If the cartridge stops answering, or a level's pack won't go into its
+  flash, the game stops with a message: the TT has nothing to draw with.
+
+A level then takes 1.5 to 1.9 MB of the hunk's low end. The most the
+hunk holds is while a level's pack is made, at its top: 2.45 MB, for
+E1M4 (`ttmem`). So lean needs a hunk of 2.5 MB, and 3.5 MB with the
+cache. With 2 MB of ST-RAM and 4 MB of TT-RAM, the hunk is 2.6 MB of
+TT-RAM and the cache has 1.4 MB of ST-RAM besides, and every level
+loads. With less, TTQuake says how many MB more it needs, with the
+accelerator and without, and stops.
 
 ## A SidecarT
 
@@ -271,7 +301,13 @@ On the TT:
 
 - `SC_Init` (from `R_Init`) looks for the cartridge, and says HELLO.
 - `SC_NewMap` (from `R_NewMap`) makes the level's pack and sends it, if
-  the cartridge doesn't have it already (`sc_pack_tt.c`).
+  the cartridge doesn't have it already (`sc_pack_tt.c`). It makes it
+  from the level's files, so that it is the same whether the TT keeps
+  what drawing needs or not (lean, above): `Pk_Read` reads each BSP's
+  faces, vertices, edges and marks, and makes the faces as
+  `Mod_LoadFaces` does, compactly, at the top of the hunk, and each pass
+  reads the light, the textures' pixels and the skins through an 8 KB
+  window. It is all freed once the pack is made.
 - `SC_RenderView` takes the place of `R_RenderView`: it makes the frame's
   records, and the TT draws nothing.
 - `VID_Update` copies the frame the cartridge drew while the TT ran the
@@ -281,7 +317,8 @@ On the TT:
   its RP2040 makes and moves the particles.
 
 If it stops answering, the TT draws the view from then on. If a level
-won't fit in its flash, the TT draws that level.
+won't fit in its flash, the TT draws that level. Lean, the game stops
+instead.
 
 ## The keyboard, mouse and joystick
 
@@ -289,6 +326,18 @@ TOS's IKBD handler is replaced with one that reads the IKBD's packets
 (`in_tt.c`), as it is the only way to see a key let go. It keeps keys and
 buttons in a ring and adds up the mouse's moves, and hands them to Quake
 each frame. A joystick in port 1 acts as the arrow keys and Control.
+
+## A bug of GCC's
+
+GCC 13 compared a float that a function had returned, and that it had
+stored with an integer move, by branching on the 68882's condition codes
+without testing the float first: the branch went by whatever the 68882
+had last tested. Loading a level, it set the planes' `signbits` wrongly,
+and they changed with what had run before (`Mod_LoadPlanes`, `model.c`).
+`signbits` chooses the corners of a box to test against a slanted plane
+(`BoxOnPlaneSide`). Those tests, and the checks of the models' animation
+intervals, now test the float's bits. `tools/fpcc.py` looks for the
+pattern in a build.
 
 ## Bugs of id's
 

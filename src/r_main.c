@@ -22,6 +22,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "quakedef.h"
 #include "r_local.h"
 #ifdef TTQUAKE
+#include "tt.h"
 #include "sc_tt.h"
 #endif
 
@@ -1132,6 +1133,8 @@ void R_RenderView (void)
 #endif
 	if (SC_RenderView ())
 		return;		// the SidecarT draws it
+	if (tt_lean)
+		return;		// nothing the TT could draw from (tt.h)
 	VID_Begin3D ();
 	R_RenderView_ ();
 	VID_End3D ();

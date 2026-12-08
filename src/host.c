@@ -21,6 +21,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "quakedef.h"
 #include "r_local.h"
+#ifdef TTQUAKE
+#include "tt.h"
+#endif
 
 /*
 
@@ -916,7 +919,12 @@ void Host_Init (quakeparms_t *parms)
 
 	host_parms = *parms;
 
+#ifdef TTQUAKE
+	// TTQuake: lean mode (tt.h) needs less, and main has checked
+	if (parms->memsize < minimum_memory && !tt_lean)
+#else
 	if (parms->memsize < minimum_memory)
+#endif
 		Sys_Error ("Only %4.1f megs of memory available, can't execute game", parms->memsize / (float)0x100000);
 
 	com_argc = parms->argc;

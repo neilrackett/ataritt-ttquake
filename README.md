@@ -9,12 +9,12 @@ Quake for the Atari TT & Falcon, by [Neil Rackett](https://neilrackett.com/atari
 Quake, the 1996 first-person shooter, on an Atari TT!
 
 TTQuake is id Software's Quake for the TT030. It plays the single player
-shareware episode. 
+shareware episode.
 
 A TT is not quite as fast as the Pentium PCs Quake was written for, so it's
 been optimised for the 68030, and a few things were left out so it can play
 the whole episode: the start map and the eight levels, with their monsters,
-weapons and sound, and we've added an optional Quake Accelerator for 
+weapons and sound, and we've added an optional Quake Accelerator for
 [SidecarTridge Multi-device](https://store.sidecartridge.com/products/sidecartridge-multi-device) to really make it fly!
 
 - [Playing](docs/playing.md): what it plays and leaves out, controls,
@@ -43,39 +43,35 @@ To try it first, `make play` plays it in [Hatari](https://www.hatari-emu.org).
 
 Quake's own keys, with the TT's keyboard, mouse and a joystick in port 1:
 
-| Input | Action |
-| --- | --- |
-| Up and down, joystick forward and back | Move forward and back |
-| Left and right, joystick left and right | Turn |
-| `,` and `.` | Strafe left and right |
-| Alt | Strafe while held |
-| Shift | Run |
-| Control, left mouse button, joystick fire | Fire |
-| Right mouse button | Move forward |
-| Space, Return | Jump |
-| `1` to `8`, `/` | Choose a weapon, or the next |
-| Tab | Scores |
-| Esc | Menu |
-| `-` and `=` | Make the view smaller or larger: smaller is faster |
+| Input                                     | Action                                             |
+| ----------------------------------------- | -------------------------------------------------- |
+| Up and down, joystick forward and back    | Move forward and back                              |
+| Left and right, joystick left and right   | Turn                                               |
+| `,` and `.`                               | Strafe left and right                              |
+| Alt                                       | Strafe while held                                  |
+| Shift                                     | Run                                                |
+| Control, left mouse button, joystick fire | Fire                                               |
+| Right mouse button                        | Move forward                                       |
+| Space, Return                             | Jump                                               |
+| `1` to `8`, `/`                           | Choose a weapon, or the next                       |
+| Tab                                       | Scores                                             |
+| Esc                                       | Menu                                               |
+| `-` and `=`                               | Make the view smaller or larger: smaller is faster |
 
 See [Playing](docs/playing.md) for the rest.
 
 ## System requirements
 
-- Atari TT030 with its 68882, 2MB ST-RAM and 8MB or more of TT-RAM
-- A VGA colour monitor, for TT low resolution
+- Atari TT030 with 2MB ST-RAM and
+  - 8MB or more of TT-RAM; _or_
+  - 4MB of TT-RAM with Quake Accelerator
+- A VGA or colour monitor
 - About 19MB of hard disk space
 
-Every level of the shareware episode loads with 8MB of TT-RAM, and with
-room to spare with 16MB, in Hatari; it has not been tried on a TT. 4MB is
-not enough: a level needs more than that.
+It also runs on a Falcon030 with 14MB and a 68881 or 68882.
 
-It also runs on a Falcon030 with 14MB and a 68881 or 68882, on a VGA
-monitor, an RGB monitor or a TV. That has been tried in Hatari only.
-
-A [SidecarTridge Multi-device](https://sidecartridge.com) with the
-[Quake Accelerator](sidecart/README.md) can draw the 3D view in the
-TT's place. It is optional, and so far has been run in an emulator only.
+A [SidecarTridge Multi-device](https://sidecartridge.com) with
+[Quake Accelerator](sidecart/README.md) acts as a GPU to accelerate 3D rendering.
 
 ## Build
 

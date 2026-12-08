@@ -27,6 +27,7 @@
 
 #include "quakedef.h"
 #include "tt.h"
+#include "sc_tt.h"
 
 /* MiNTLib's stack: main()'s only. The game runs on a stack of its own,
  * GAME_STACK bytes (tt.h) in TT-RAM on 16 bytes (TOS loads a program 2
@@ -102,14 +103,39 @@ void *TT_AllocST (long size)
  * low pages (vid_tt.c) and 16 KB (snd_tt.c), with some to spare */
 #define ST_NEEDS	(384 * 1024L)
 
-long TT_FreeAny (void)
+/* and what MiNTLib's own allocations take of TT-RAM, if there is any */
+#define LIB_NEEDS	(96 * 1024L)
+
+/* The memory: the hunk in the larger of TT-RAM and the ST-RAM the screens
+ * and the sound leave, and the cache in the other too (Cache_Arena): on a
+ * TT, the hunk in TT-RAM and the cache in ST-RAM as well. A Falcon has
+ * ST-RAM only. Mxalloc's modes: 0 ST-RAM, 1 TT-RAM. */
+static long hunk_size, arena_size;
+static int hunk_mode, arena_mode;
+
+static void plan_memory (void)
 {
-	long tt = Mxalloc (-1, 1);
+	long tt = Mxalloc (-1, 1) - LIB_NEEDS;
 	long st = Mxalloc (-1, 0) - ST_NEEDS;
 
-	// a Falcon's, or a TT's without TT-RAM: the hunk in ST-RAM leaves the
-	// screens and the sound theirs
-	return tt > st ? tt : st;
+	if (tt > st)
+	{
+		hunk_size = tt, hunk_mode = 1;
+		arena_size = st, arena_mode = 0;
+	}
+	else
+	{
+		// a Falcon's, or a TT's with little TT-RAM: the hunk in ST-RAM
+		hunk_size = st - LIB_NEEDS, hunk_mode = 0;
+		arena_size = tt, arena_mode = 1;
+	}
+	if (arena_size < 64 * 1024)
+		arena_size = 0;
+}
+
+static void *alloc_mode (long size, int mode)
+{
+	return aligned ((void *)Mxalloc (size + 16, mode));
 }
 
 /*
@@ -401,6 +427,7 @@ static void term_handler (void)
 }
 
 int tt_falcon;
+int tt_lean;
 
 /* _VDO's high word */
 #define VDO_TT		2
@@ -462,11 +489,47 @@ static void game_main (void)
 	}
 }
 
+/* lean mode (tt.h): the hunk held at most 2.45 MB in a level of
+ * tests/mem.txt, making E1M4's pack (ttmem), and the cache wants about
+ * 1 MB besides, in the hunk or the other RAM */
+#define LEAN_HUNK	(2560 * 1024L)
+#define LEAN_TOTAL	(3584 * 1024L)
+
+/* the MB, rounded up, that a need for at least need of have is short */
+static int short_mb (long need, long have)
+{
+	return need > have ? (int)((need - have + 0xFFFFF) >> 20) : 0;
+}
+
+/* Too little memory for TTQuake: how much more, and whether the Quake
+ * Accelerator would do instead */
+static void too_little (long hunk, long both, int accel)
+{
+	int more = short_mb (MINIMUM_MEMORY, hunk);
+	int lean = short_mb (LEAN_HUNK, hunk);
+
+	if (lean < short_mb (LEAN_TOTAL, both))
+		lean = short_mb (LEAN_TOTAL, both);
+	if (accel)
+		printf ("TTQuake needs %d MB more memory to run with the Quake"
+				" Accelerator.\r\n", lean);
+	else if (!lean)
+		printf ("TTQuake needs %d MB more memory, or the Quake"
+				" Accelerator.\r\n", more);
+	else
+		printf ("TTQuake needs %d MB more memory, or %d MB more and the"
+				" Quake Accelerator.\r\n", more, lean);
+	printf ("See neilrackett.com/atarist for more information.\r\n");
+	Cconin ();
+	exit (1);
+}
+
 int main (int argc, char **argv)
 {
 	long old_ssp;
 	long size;
-	byte *base;
+	byte *base, *arena;
+	int accel;
 
 	check_machine ();
 
@@ -491,26 +554,35 @@ int main (int argc, char **argv)
 		exit (1);
 	}
 	memset (game_stack, STACK_FILL, GAME_STACK);
-	size = TT_FreeAny () - 96 * 1024;
+	plan_memory ();
+	size = hunk_size;
 	{
 		int p = COM_CheckParm ("-mem");
 		if (p && p < com_argc - 1)
 			size = (long)(Q_atof (com_argv[p + 1]) * 1024 * 1024);
 	}
-	if (size < MINIMUM_MEMORY)
+
+	/* too little for the TT to draw, or -lean: lean, if the Quake
+	 * Accelerator is there */
+	if (size < MINIMUM_MEMORY || COM_CheckParm ("-lean"))
 	{
-		printf ("TTQuake needs at least %ldK of free memory in one block:"
-				" there is %ldK.\r\n", (long)MINIMUM_MEMORY / 1024, size / 1024);
-		Cconin ();
-		exit (1);
+		accel = Supexec (SC_Probe);
+		if (accel && size >= LEAN_HUNK && size + arena_size >= LEAN_TOTAL)
+			tt_lean = 1;
+		else if (size < MINIMUM_MEMORY)
+			too_little (size, size + arena_size, accel);
 	}
-	base = TT_AllocAny (size);
+	base = alloc_mode (size, hunk_mode);
 	if (!base)
 	{
 		printf ("Couldn't allocate %ldK for the hunk.\r\n", size / 1024);
 		Cconin ();
 		exit (1);
 	}
+
+	arena = arena_size ? alloc_mode (arena_size - 16, arena_mode) : NULL;
+	if (arena)
+		Cache_Arena (arena, arena_size - 16);
 
 	parms.memsize = size - 16;
 	parms.membase = base;
@@ -522,8 +594,10 @@ int main (int argc, char **argv)
 	old_ssp = Super (0L);
 	old_term = (void (*) (void))Setexc (0x102, (void *)term_handler);
 
-	printf ("TTQuake: %ldK for the hunk at %08lx, program at %08lx\r\n",
-			size / 1024, (long)base, (long)main);
+	printf ("TTQuake: %ldK for the hunk at %08lx, %ldK for the cache at"
+			" %08lx, program at %08lx%s\r\n", size / 1024, (long)base,
+			arena ? arena_size / 1024 : 0, (long)arena, (long)main,
+			tt_lean ? ", lean" : "");
 	tt_call_on_stack (game_main, game_stack + GAME_STACK);
 
 	TT_Restore ();

@@ -30,6 +30,7 @@
 extern cvar_t	sc_draw;
 extern cvar_t	sc_pipeline;
 
+long SC_Probe (void);			/* is it there? (supervisor mode, once) */
 void SC_Init (void);			/* R_Init: find the cartridge, HELLO */
 void SC_NewMap (void);			/* R_NewMap: the level's pack */
 qboolean SC_Active (void);		/* the cartridge draws the view */

@@ -21,6 +21,12 @@
  * each entity's pose; the sprites. If that is more than the flash holds,
  * the light goes to 4 bits a sample, then the textures lose mip 1, then
  * the skins go to a quarter.
+ *
+ * What the TT needn't keep for the game is read from the files, not from
+ * memory: the BSPs' faces, corners, vertices and marks, made once at the
+ * start (Pk_Read), and in each pass the light, the textures' pixels and
+ * the skins. In lean mode (tt.h) the TT keeps none of them. The pack's
+ * working memory is at the top of the hunk while it is made.
  */
 
 #include "quakedef.h"
@@ -37,13 +43,44 @@
 enum { L_PLANES, L_VERTS, L_NODES, L_LEAFS, L_MARKS, L_FACES, L_VERTLIST,
 	L_TEXINFO, L_TEXTURES, L_LIGHT, L_SUBMODELS, L_NUM };
 
+/* a face, as the pack takes it */
+typedef struct
+{
+	short			plane, texinfo;
+	byte			flags, numedges;
+	byte			styles[MAXLIGHTMAPS];
+	short			texturemins[2], extents[2];
+	long			light;			// its light's place in the lump, or -1
+} pkface_t;
+
 typedef struct
 {
 	model_t			*mod;
 	int				numleafs;		// all, leaf 0 and the submodels' too
 	int				firstsurface;
 	unsigned long	o[L_NUM], n[L_NUM];
+
+	// from its file (Pk_Read)
+	int				numfaces, numverts, numcorners, numsurfedges, nummarks;
+	pkface_t		*faces;
+	short			*ipos;			// a vertex's three, in eighths of a unit
+	unsigned short	*corners;		// each face's vertices, in order
+	unsigned short	*marks;			// the leaves' faces
+	long			*texofs;		// each texture's miptex in the file, or -1
+	lump_t			light;
+	qboolean		far;			// a vertex out of a short's reach
 } pbsp_t;
+
+/* a file read through a window of WINDOW bytes */
+#define WINDOW		8192
+
+typedef struct
+{
+	int				h, base;		// COM_OpenFile's handle, and com_filebase
+	long			start, len;		// the part read: a lump, or all of it
+	byte			*buf;
+	long			at, n;			// what buf holds: n bytes from at
+} pkfile_t;
 
 static int		pass;
 static unsigned long	pos;
@@ -72,6 +109,9 @@ static unsigned long	colormapofs;
 #define MAXDROPS	512
 static texture_t	*drops[MAXDROPS];
 static int		numdrops;
+
+// a window for reading the files, and room for the largest skin
+static byte		*window, *skinbuf;
 
 /*
 ==============================================================================
@@ -178,6 +218,230 @@ static qboolean Pk_Skip (long n)
 /*
 ==============================================================================
 
+THE FILES
+
+==============================================================================
+*/
+
+/* the pack's working memory, at the top of the hunk until it is made */
+static void *Pk_Alloc (long size)
+{
+	return Hunk_HighAllocName (size, "scpack");
+}
+
+/* a file, to read through buf; false if it isn't there */
+static qboolean Pk_Open (pkfile_t *f, char *name, byte *buf)
+{
+	f->len = COM_OpenFile (name, &f->h);
+	f->base = com_filebase;
+	f->start = 0;
+	f->buf = buf;
+	f->at = f->n = 0;
+	return f->h != -1;
+}
+
+/* n bytes at ofs in the part, n no more than WINDOW */
+static byte *Pk_At (pkfile_t *f, long ofs, int n)
+{
+	if (ofs < 0 || n > WINDOW || ofs + n > f->len)
+		Sys_Error ("SidecarT: %i bytes at %li of %li", n, ofs, f->len);
+	if (ofs < f->at || ofs + n > f->at + f->n)
+	{
+		f->at = ofs;
+		f->n = f->len - ofs < WINDOW ? f->len - ofs : WINDOW;
+		COM_ReadPart (f->h, f->base, f->start + ofs, f->buf, f->n);
+	}
+	return f->buf + (ofs - f->at);
+}
+
+/* n bytes at ofs into the pack */
+static void Pk_Copy (pkfile_t *f, long ofs, long n)
+{
+	int		take;
+
+	while (n > 0)
+	{
+		take = n > WINDOW ? WINDOW : n;
+		Pk_Out (Pk_At (f, ofs, take), take);
+		ofs += take;
+		n -= take;
+	}
+}
+
+/*
+================
+Pk_Read
+
+A BSP's faces, corners, vertices and marks, as the pack takes them, from
+its file, the faces as Mod_LoadFaces makes them; false if there isn't the
+memory
+================
+*/
+static qboolean Pk_Read (pbsp_t *b)
+{
+	model_t		*m = b->mod;
+	dheader_t	header;
+	pkfile_t	ff, fs;
+	dface_t		*in;
+	dvertex_t	*dv;
+	pkface_t	*f;
+	mtexinfo_t	*ti;
+	mvertex_t	mv;
+	unsigned short	*edges;
+	float		*corner[MAX_FACE_CORNERS];
+	int			*se;
+	int			i, j, k, e, v, mark, numedges, numtex, h, base;
+	lump_t		*l;
+
+	COM_OpenFile (m->name, &h);
+	if (h == -1)
+		Sys_Error ("SidecarT: %s not found", m->name);
+	base = com_filebase;
+	COM_ReadPart (h, base, 0, &header, sizeof (header));
+	for (i = 0, l = header.lumps; i < HEADER_LUMPS; i++, l++)
+	{
+		l->fileofs = LittleLong (l->fileofs);
+		l->filelen = LittleLong (l->filelen);
+	}
+	b->light = header.lumps[LUMP_LIGHTING];
+	b->numverts = header.lumps[LUMP_VERTEXES].filelen / sizeof (dvertex_t);
+	b->numfaces = header.lumps[LUMP_FACES].filelen / sizeof (dface_t);
+	b->numsurfedges = header.lumps[LUMP_SURFEDGES].filelen / 4;
+	b->nummarks = header.lumps[LUMP_MARKSURFACES].filelen / 2;
+	numedges = header.lumps[LUMP_EDGES].filelen / sizeof (dedge_t);
+
+	// kept while the pack is made
+	b->ipos = Pk_Alloc (b->numverts * 6L);
+	b->faces = Pk_Alloc (b->numfaces * (long)sizeof (pkface_t));
+	b->corners = Pk_Alloc (b->numsurfedges * 2L);
+	b->marks = Pk_Alloc (b->nummarks * 2L);
+	b->texofs = Pk_Alloc ((m->numtextures + 1) * 4L);
+	// and only while the faces are read
+	mark = Hunk_HighMark ();
+	dv = Pk_Alloc (header.lumps[LUMP_VERTEXES].filelen);
+	edges = Pk_Alloc (numedges * 4L);
+	ff.buf = Pk_Alloc (WINDOW);
+	fs.buf = Pk_Alloc (WINDOW);
+	if (!b->ipos || !b->faces || !b->corners || !b->marks || !b->texofs ||
+			!dv || !edges || !ff.buf || !fs.buf)
+	{
+		COM_CloseFile (h);
+		return false;
+	}
+
+	// the vertices, in eighths of a unit as Mod_LoadVertexes has them
+	l = &header.lumps[LUMP_VERTEXES];
+	COM_ReadPart (h, base, l->fileofs, dv, l->filelen);
+	b->far = false;
+	for (i = 0; i < b->numverts; i++)
+	{
+		for (j = 0; j < 3; j++)
+			mv.position[j] = dv[i].point[j] = LittleFloat (dv[i].point[j]);
+		Mod_VertFixed (&mv);
+		for (j = 0; j < 3; j++)
+		{
+			if (mv.ipos[j] < -32768 || mv.ipos[j] > 32767)
+				b->far = true;
+			b->ipos[i * 3 + j] = mv.ipos[j];
+		}
+	}
+
+	l = &header.lumps[LUMP_EDGES];
+	COM_ReadPart (h, base, l->fileofs, edges, numedges * 4L);
+	for (i = 0; i < numedges * 2; i++)
+		edges[i] = LittleShort (edges[i]);
+
+	l = &header.lumps[LUMP_MARKSURFACES];
+	COM_ReadPart (h, base, l->fileofs, b->marks, b->nummarks * 2L);
+	for (i = 0; i < b->nummarks; i++)
+	{
+		b->marks[i] = LittleShort (b->marks[i]);
+		if (b->marks[i] >= b->numfaces)
+			Sys_Error ("SidecarT: %s has a bad face number", m->name);
+	}
+
+	// where each texture's miptex is
+	l = &header.lumps[LUMP_TEXTURES];
+	numtex = 0;
+	if (l->filelen)
+	{
+		COM_ReadPart (h, base, l->fileofs, &numtex, 4);
+		numtex = LittleLong (numtex);
+	}
+	if (numtex != m->numtextures)
+		Sys_Error ("SidecarT: %s has changed", m->name);
+	if (numtex)
+		COM_ReadPart (h, base, l->fileofs + 4, b->texofs, numtex * 4);
+	for (i = 0; i < numtex; i++)
+	{
+		b->texofs[i] = LittleLong (b->texofs[i]);
+		if (b->texofs[i] != -1)
+			b->texofs[i] += l->fileofs;
+	}
+
+	// the faces, and their corners
+	ff.h = fs.h = h;
+	ff.base = fs.base = base;
+	ff.start = header.lumps[LUMP_FACES].fileofs;
+	ff.len = header.lumps[LUMP_FACES].filelen;
+	fs.start = header.lumps[LUMP_SURFEDGES].fileofs;
+	fs.len = header.lumps[LUMP_SURFEDGES].filelen;
+	ff.at = ff.n = fs.at = fs.n = 0;
+	b->numcorners = 0;
+	for (i = 0, f = b->faces; i < b->numfaces; i++, f++)
+	{
+		in = (dface_t *)Pk_At (&ff, i * (long)sizeof (dface_t),
+				sizeof (dface_t));
+		k = LittleShort (in->numedges);
+		e = LittleLong (in->firstedge);
+		f->plane = LittleShort (in->planenum);
+		f->texinfo = LittleShort (in->texinfo);
+		f->numedges = k;
+		f->flags = LittleShort (in->side) ? SURF_PLANEBACK : 0;
+		for (j = 0; j < MAXLIGHTMAPS; j++)
+			f->styles[j] = in->styles[j];
+		f->light = b->light.filelen ? LittleLong (in->lightofs) : -1;
+		if (k < 0 || k > MAX_FACE_CORNERS || e < 0 ||
+				e + k > b->numsurfedges ||
+				f->texinfo < 0 || f->texinfo >= m->numtexinfo)
+			Sys_Error ("SidecarT: %s has a bad face", m->name);
+
+		se = (int *)Pk_At (&fs, e * 4L, k * 4);
+		for (j = 0; j < k; j++)
+		{
+			e = LittleLong (se[j]);
+			if (e >= numedges || e <= -numedges)
+				Sys_Error ("SidecarT: %s has a bad edge", m->name);
+			v = e >= 0 ? edges[e * 2] : edges[-e * 2 + 1];
+			if (v >= b->numverts)
+				Sys_Error ("SidecarT: %s has a bad vertex", m->name);
+			b->corners[b->numcorners++] = v;
+			corner[j] = dv[v].point;
+		}
+		ti = m->texinfo + f->texinfo;
+		Mod_TexExtents (corner, k, ti, f->texturemins, f->extents);
+
+		if (!Q_strncmp (ti->texture->name, "sky", 3))
+			f->flags |= SURF_DRAWSKY | SURF_DRAWTILED;
+		else if (ti->texture->name[0] == '*')
+		{
+			f->flags |= SURF_DRAWTURB | SURF_DRAWTILED;
+			for (j = 0; j < 2; j++)
+			{
+				f->extents[j] = 16384;
+				f->texturemins[j] = -8192;
+			}
+		}
+	}
+
+	COM_CloseFile (h);
+	Hunk_FreeToHighMark (mark);
+	return true;
+}
+
+/*
+==============================================================================
+
 THE BSPS
 
 ==============================================================================
@@ -236,7 +500,7 @@ static void Pk_Drops (void)
 	int		b, i, j;
 	model_t	*m;
 	texture_t	*tx;
-	msurface_t	*s;
+	pkface_t	*f;
 	float	t;
 
 	numdrops = 0;
@@ -252,11 +516,11 @@ static void Pk_Drops (void)
 				tiles[numdrops++] = 0;
 			}
 		}
-		for (i = 0, s = m->surfaces; i < m->numsurfaces; i++, s++)
+		for (i = 0, f = bsps[b].faces; i < bsps[b].numfaces; i++, f++)
 			for (j = 0; j < numdrops; j++)
-				if (drops[j] == s->texinfo->texture)
+				if (drops[j] == m->texinfo[f->texinfo].texture)
 				{
-					tiles[j] += (float)s->extents[0] * s->extents[1];
+					tiles[j] += (float)f->extents[0] * f->extents[1];
 					break;
 				}
 	}
@@ -296,15 +560,15 @@ static void Pk_Fit (unsigned long max)
 	}
 }
 
-static int Pk_FaceLight (msurface_t *s)
+static int Pk_FaceLight (pkface_t *f)
 {
 	int		k, n;
 
-	if (!s->samples || (s->flags & (SURF_DRAWSKY | SURF_DRAWTURB)))
+	if (f->light < 0 || (f->flags & (SURF_DRAWSKY | SURF_DRAWTURB)))
 		return 0;
-	for (k = 0; k < MAXLIGHTMAPS && s->styles[k] != 255; k++)
+	for (k = 0; k < MAXLIGHTMAPS && f->styles[k] != 255; k++)
 		;
-	n = ((s->extents[0] >> 4) + 1) * ((s->extents[1] >> 4) + 1);
+	n = ((f->extents[0] >> 4) + 1) * ((f->extents[1] >> 4) + 1);
 	return k * md_light_bytes (n, light4);
 }
 
@@ -323,17 +587,22 @@ static void Pk_Box (short *box)
 static void Pk_Bsp (pbsp_t *b)
 {
 	model_t		*m = b->mod;
-	int			i, j, k, n, e, v, t, mips, lpos, vpos, lo, hi, q;
+	int			i, j, k, n, v, t, mips, lpos, vpos, lo, hi, q;
 	mplane_t	*pl;
 	mnode_t		*node;
 	mleaf_t		*leaf;
-	msurface_t	*s;
+	pkface_t	*f;
 	mtexinfo_t	*ti;
 	texture_t	*tx;
 	dmodel_t	*sm;
-	byte		*src;
+	byte		*src, *light;
 	unsigned long	dpos;
 	unsigned char	nib[128];
+	pkfile_t	file;
+
+	// the light and the textures' pixels are read from the file
+	if (pass != PASS_SIZE && !Pk_Open (&file, m->name, window))
+		Sys_Error ("SidecarT: %s not found", m->name);
 
 	// planes
 	b->o[L_PLANES] = pos;
@@ -352,11 +621,10 @@ static void Pk_Bsp (pbsp_t *b)
 
 	// vertices, in eighths of a unit
 	b->o[L_VERTS] = pos;
-	b->n[L_VERTS] = m->numvertexes;
-	if (!Pk_Skip (m->numvertexes * 6))
-		for (i = 0; i < m->numvertexes; i++)
-			for (j = 0; j < 3; j++)
-				Pk_16 (m->vertexes[i].ipos[j]);
+	b->n[L_VERTS] = b->numverts;
+	if (!Pk_Skip (b->numverts * 6))
+		for (i = 0; i < b->numverts * 3; i++)
+			Pk_16 (b->ipos[i]);
 	Pk_Pad ();
 
 	// nodes
@@ -379,7 +647,8 @@ static void Pk_Bsp (pbsp_t *b)
 			Pk_16 (0);
 		}
 
-	// leaves
+	// leaves: in lean mode (tt.h) m->marksurfaces is NULL, and each
+	// leaf's firstmarksurface its mark's number past it
 	b->o[L_LEAFS] = pos;
 	b->n[L_LEAFS] = b->numleafs;
 	if (!Pk_Skip (b->numleafs * 20))
@@ -395,50 +664,45 @@ static void Pk_Bsp (pbsp_t *b)
 
 	// the leaves' faces
 	b->o[L_MARKS] = pos;
-	b->n[L_MARKS] = m->nummarksurfaces;
-	if (!Pk_Skip (m->nummarksurfaces * 2))
-		for (i = 0; i < m->nummarksurfaces; i++)
-			Pk_16 (m->marksurfaces[i] - m->surfaces);
+	b->n[L_MARKS] = b->nummarks;
+	if (!Pk_Skip (b->nummarks * 2))
+		for (i = 0; i < b->nummarks; i++)
+			Pk_16 (b->marks[i]);
 	Pk_Pad ();
 
 	// faces: their corners and light as they will be laid out
 	b->o[L_FACES] = pos;
-	b->n[L_FACES] = m->numsurfaces;
+	b->n[L_FACES] = b->numfaces;
 	lpos = vpos = 0;
-	for (i = 0, s = m->surfaces; i < m->numsurfaces; i++, s++)
+	for (i = 0, f = b->faces; i < b->numfaces; i++, f++)
 	{
-		n = Pk_FaceLight (s);
+		n = Pk_FaceLight (f);
 		if (pass != PASS_SIZE)
 		{
-			Pk_16 (s->plane - m->planes);
-			Pk_8 (s->flags & (SURF_PLANEBACK | SURF_DRAWSKY | SURF_DRAWTURB |
-					SURF_DRAWTILED));
-			Pk_8 (s->numedges);
+			Pk_16 (f->plane);
+			Pk_8 (f->flags);
+			Pk_8 (f->numedges);
 			Pk_16 (vpos);
-			Pk_16 (s->texinfo - m->texinfo);
+			Pk_16 (f->texinfo);
 			for (k = 0; k < 4; k++)
-				Pk_8 (s->styles[k]);
+				Pk_8 (f->styles[k]);
 			Pk_32 (n ? lpos : -1);
-			Pk_16 (s->texturemins[0]);
-			Pk_16 (s->texturemins[1]);
-			Pk_16 (s->extents[0]);
-			Pk_16 (s->extents[1]);
+			Pk_16 (f->texturemins[0]);
+			Pk_16 (f->texturemins[1]);
+			Pk_16 (f->extents[0]);
+			Pk_16 (f->extents[1]);
 		}
-		vpos += s->numedges;
+		vpos += f->numedges;
 		lpos += n;
 	}
-	Pk_Skip (m->numsurfaces * 24);
+	Pk_Skip (b->numfaces * 24);
 
 	// each face's corners, in order
 	b->o[L_VERTLIST] = pos;
 	b->n[L_VERTLIST] = vpos;
 	if (!Pk_Skip (vpos * 2))
-		for (i = 0, s = m->surfaces; i < m->numsurfaces; i++, s++)
-			for (k = 0; k < s->numedges; k++)
-			{
-				e = m->surfedges[s->firstedge + k];
-				Pk_16 (e >= 0 ? m->edges[e].v[0] : m->edges[-e].v[1]);
-			}
+		for (i = 0; i < b->numcorners; i++)
+			Pk_16 (b->corners[i]);
 	Pk_Pad ();
 
 	b->o[L_TEXINFO] = pos;
@@ -501,8 +765,13 @@ static void Pk_Bsp (pbsp_t *b)
 			if (mips & (1 << k))
 			{
 				n = (tx->width >> k) * (tx->height >> k);
-				if (!Pk_Skip (n))
+				if (Pk_Skip (n))
+					;
+				else if (tx == r_notexture_mip)
 					Pk_Out ((byte *)tx + tx->offsets[k], n);
+				else	// the miptex's offsets, from the texture's
+					Pk_Copy (&file, b->texofs[i] + tx->offsets[k] -
+							sizeof (texture_t) + sizeof (miptex_t), n);
 				Pk_Pad ();
 			}
 	}
@@ -511,14 +780,17 @@ static void Pk_Bsp (pbsp_t *b)
 	b->o[L_LIGHT] = pos;
 	b->n[L_LIGHT] = lpos;
 	if (!Pk_Skip (lpos))
-		for (i = 0, s = m->surfaces; i < m->numsurfaces; i++, s++)
+		for (i = 0, f = b->faces; i < b->numfaces; i++, f++)
 		{
-			if (!Pk_FaceLight (s))
+			if (!Pk_FaceLight (f))
 				continue;
-			n = ((s->extents[0] >> 4) + 1) * ((s->extents[1] >> 4) + 1);
-			for (k = 0; k < MAXLIGHTMAPS && s->styles[k] != 255; k++)
+			n = ((f->extents[0] >> 4) + 1) * ((f->extents[1] >> 4) + 1);
+			for (k = 0; k < MAXLIGHTMAPS && f->styles[k] != 255; k++)
+				;
+			light = Pk_At (&file, b->light.fileofs + f->light, k * n);
+			for (k = 0; k < MAXLIGHTMAPS && f->styles[k] != 255; k++)
 			{
-				src = s->samples + k * n;
+				src = light + k * n;
 				if (!light4)
 				{
 					Pk_Out (src, n);
@@ -568,6 +840,9 @@ static void Pk_Bsp (pbsp_t *b)
 			Pk_32 (sm->firstface);
 			Pk_32 (sm->numfaces);
 		}
+
+	if (pass != PASS_SIZE)
+		COM_CloseFile (file.h);
 }
 
 /*
@@ -658,10 +933,11 @@ static int Pk_SkinTexel (const byte *skin, int w, int h, int x, int y,
 	return bg;
 }
 
-static void Pk_Skin (byte *src, int w, int h)
+/* the skin at ofs in the model's file */
+static void Pk_Skin (pkfile_t *file, long ofs, int w, int h)
 {
 	static byte	row[512];
-	const byte	*p;
+	const byte	*p, *src = skinbuf;
 	int		sw = w >> skinshift, sh = h >> skinshift, x, y, bg;
 
 	if (sw > (int)sizeof (row))
@@ -671,6 +947,7 @@ static void Pk_Skin (byte *src, int w, int h)
 		Pk_Pad ();
 		return;
 	}
+	COM_ReadPart (file->h, file->base, ofs, skinbuf, w * h);
 	bg = Pk_SkinBackground (src, w, h);
 	for (y = 0; y < sh; y++)
 	{
@@ -723,8 +1000,10 @@ static void Pk_Alias (model_t *mod)
 	mtriangle_t		*tri;
 	maliasskindesc_t	*sd;
 	maliasskingroup_t	*sg;
-	int				i, j, nskins, sw, sh;
+	int				i, j, nskins, sw, sh, size;
 	unsigned long	base, stofs, triofs, skinofs;
+	long			ofs;
+	pkfile_t		file;
 
 	h = Mod_Extradata (mod);
 	pm = (mdl_t *)((byte *)h + h->model);
@@ -772,17 +1051,32 @@ static void Pk_Alias (model_t *mod)
 		Pk_Pad ();
 	}
 
+	// the skins, from the file: after its header, each skin's type, and a
+	// group's count and intervals before its skins (Mod_LoadAliasModel)
+	if (pass != PASS_SIZE && !Pk_Open (&file, mod->name, NULL))
+		Sys_Error ("SidecarT: %s not found", mod->name);
+	size = pm->skinwidth * pm->skinheight;
+	ofs = sizeof (mdl_t);
 	sd = (maliasskindesc_t *)((byte *)h + h->skindesc);
 	for (i = 0; i < pm->numskins; i++)
+	{
+		ofs += sizeof (daliasskintype_t);
 		if (sd[i].type == ALIAS_SKIN_GROUP)
 		{
 			sg = (maliasskingroup_t *)((byte *)h + sd[i].skin);
-			for (j = 0; j < sg->numskins; j++)
-				Pk_Skin ((byte *)h + sg->skindescs[j].skin, pm->skinwidth,
-						pm->skinheight);
+			ofs += sizeof (daliasskingroup_t) +
+					sg->numskins * sizeof (daliasskininterval_t);
+			for (j = 0; j < sg->numskins; j++, ofs += size)
+				Pk_Skin (&file, ofs, pm->skinwidth, pm->skinheight);
 		}
 		else
-			Pk_Skin ((byte *)h + sd[i].skin, pm->skinwidth, pm->skinheight);
+		{
+			Pk_Skin (&file, ofs, pm->skinwidth, pm->skinheight);
+			ofs += size;
+		}
+	}
+	if (pass != PASS_SIZE)
+		COM_CloseFile (file.h);
 }
 
 static mspriteframe_t *Pk_SpriteFrame (msprite_t *s, int flat)
@@ -1017,33 +1311,60 @@ static void Pk_Models (void)
 	for (i = 1; i < nummodels; i++)
 		if (models[i])
 			models[i]->scindex = i;
+}
+
+/* what the pack takes from the files that the TT may not keep, read
+ * into the hunk's top: false if there isn't the memory */
+static qboolean Pk_ReadAll (void)
+{
+	int		i, size, most;
+	model_t	*m;
+	aliashdr_t	*h;
+	mdl_t	*pm;
+
+	numsurfaces = 0;
 	for (i = 0; i < numbsps; i++)
 	{
+		if (!Pk_Read (&bsps[i]))
+			return false;
 		bsps[i].numleafs = Pk_NumLeafs (bsps[i].mod);
 		bsps[i].firstsurface = numsurfaces;
-		numsurfaces += bsps[i].mod->numsurfaces;
+		numsurfaces += bsps[i].numfaces;
 	}
+
+	most = 0;
+	for (i = 1; i < nummodels; i++)
+	{
+		m = models[i];
+		if (!m || m->type != mod_alias)
+			continue;
+		h = Mod_Extradata (m);
+		pm = (mdl_t *)((byte *)h + h->model);
+		size = pm->skinwidth * pm->skinheight;
+		if (size > most)
+			most = size;
+	}
+	window = Pk_Alloc (WINDOW);
+	skinbuf = Pk_Alloc (most);
+	return window && skinbuf;
 }
 
 /* what the pack can't hold: a reason, or NULL */
 static char *Pk_Check (void)
 {
 	static char	why[80];
-	int		i, j, k;
+	int		i;
 	model_t	*m;
 
 	for (i = 0; i < numbsps; i++)
 	{
 		m = bsps[i].mod;
-		for (j = 0; j < m->numvertexes; j++)
-			for (k = 0; k < 3; k++)
-				if (m->vertexes[j].ipos[k] < -32768 ||
-						m->vertexes[j].ipos[k] > 32767)
-				{
-					sprintf (why, "%s reaches too far", m->name);
-					return why;
-				}
-		if (m->numsurfedges > 65535 || m->numsurfaces > 65535 ||
+		if (bsps[i].far)
+		{
+			sprintf (why, "%s reaches too far", m->name);
+			return why;
+		}
+		if (bsps[i].numsurfedges > 65535 || bsps[i].numfaces > 65535 ||
 				bsps[i].numleafs > 32767 || m->numnodes > 32767)
 		{
 			sprintf (why, "%s is too large", m->name);
@@ -1060,7 +1381,20 @@ SC_BuildPack
 The level to the cartridge: true once it is in its flash, in use
 ================
 */
+static qboolean Pk_Build (char *why, int whysize);
+
 qboolean SC_BuildPack (char *why, int whysize)
+{
+	int			mark;
+	qboolean	ok;
+
+	mark = Hunk_HighMark ();
+	ok = Pk_Build (why, whysize);
+	Hunk_FreeToHighMark (mark);
+	return ok;
+}
+
+static qboolean Pk_Build (char *why, int whysize)
 {
 	unsigned long	max, t0;
 	int		tier, rc;
@@ -1068,6 +1402,11 @@ qboolean SC_BuildPack (char *why, int whysize)
 
 	t0 = TT_HZ200;
 	Pk_Models ();
+	if (!Pk_ReadAll ())
+	{
+		Q_strncpy (why, "there wasn't the memory to make the pack", whysize);
+		return false;
+	}
 	err = Pk_Check ();
 	if (err)
 	{
@@ -1134,5 +1473,6 @@ qboolean SC_BuildPack (char *why, int whysize)
 	Con_Printf ("SidecarT: %s, %lu KB%s, %s in %.1f s\n", cl.worldmodel->name,
 			packsize >> 10, quality, rc ? "in its flash already" : "sent",
 			(TT_HZ200 - t0) / 200.0);
+	Con_DPrintf ("SidecarT: pack %08lx\n", packid);
 	return true;
 }

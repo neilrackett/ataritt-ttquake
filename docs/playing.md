@@ -117,21 +117,26 @@ the words in a file called `ARGS.TXT` beside it.
 
 A SidecarTridge Multi-device running the Quake Accelerator draws the 3D
 view, and the TT runs the rest. TTQuake uses one when it finds it, and
-draws the view itself when it doesn't. Its console says which. See
+draws the view itself when it doesn't. Its console says which. With too
+little memory for the TT to draw (below), TTQuake runs only with it. See
 [sidecart/README.md](../sidecart/README.md) to install it, and for its
-settings. It has not yet been run on a real SidecarT.
+settings.
 
 ## On the TT
 
 - A TT030 with its 68882, TOS 3.06, 2 MB of ST-RAM and 8 MB or more of
-  TT-RAM.
+  TT-RAM, or 4 MB of TT-RAM with the Quake Accelerator.
   The program and Quake's memory go in TT-RAM; the screens and the sound's
-  buffer in ST-RAM.
+  buffer in ST-RAM, and what they leave of it holds sounds and models.
 - Quake takes the largest block of free memory, less 96 KB, or as many MB
-  as `-mem` says. It needs at least 5.3 MB, and a level takes 5 to 6 MB,
-  with its sounds and models. With 8 MB of TT-RAM, every level of the
-  shareware episode loads in Hatari; with 16 MB, each loads with about
-  5 MB to spare; with 4 MB, none does.
+  as `-mem` says. For the TT to draw, it needs at least 5.3 MB, and a
+  level takes 5 to 6 MB, with its sounds and models. With 8 MB of TT-RAM,
+  every level of the shareware episode loads; with 16 MB, each
+  loads with about 5 MB to spare.
+- With less, TTQuake runs only with the Quake Accelerator, and keeps only
+  what the game needs ([With less memory](../sidecart/README.md#with-less-memory)):
+  with 2 MB of ST-RAM and 4 MB of TT-RAM, every level loads.
+  Without it, TTQuake says how much more memory it needs, and stops.
 - It needs the TT's own video, a VGA monitor for TT low, and a 68030, and
   stops with a message on any machine but a TT or a Falcon.
 - Saved games and `CONFIG.CFG` go in `ID1`, so the folder must be on a
@@ -141,7 +146,7 @@ settings. It has not yet been run on a real SidecarT.
 
 - A Falcon030 with 14 MB and a 68881 or 68882, which a Falcon has only
   if one was fitted. Without one, TTQuake stops with a message. 4 MB is
-  not enough.
+  not enough, even with the Quake Accelerator.
 - A VGA monitor shows the screen as on a TT: 320x240, each row two lines.
   An RGB monitor or a TV shows 240 lines where TOS shows 200, so the top
   and bottom rows may be under the screen's edges. Where TOS's screen
@@ -149,4 +154,3 @@ settings. It has not yet been run on a real SidecarT.
   show.
 - The colours are Quake's own to 6 bits each, where a TT's are 4.
 - Sound is 8-bit mono at 12517 Hz, as on a TT.
-- It has been run in Hatari only.

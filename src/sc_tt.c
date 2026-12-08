@@ -181,9 +181,12 @@ static void SC_Result (char *buf, int size)
 	SC_BusEnd ();
 }
 
-/* gives up on the cartridge for good: the TT draws from now on */
+/* gives up on the cartridge for good: the TT draws from now on, or in
+ * lean mode (tt.h), which has nothing to draw from, the game stops */
 static void SC_Fail (const char *why)
 {
+	if (tt_lean)
+		Sys_Error ("The Quake Accelerator failed: %s", why);
 	if (sc_failed)
 		return;
 	sc_failed = true;
@@ -193,8 +196,8 @@ static void SC_Fail (const char *why)
 
 qboolean SC_Active (void)
 {
-	return sc_present && sc_ready && !sc_failed && sc_draw.value &&
-			cl.worldmodel;
+	return sc_present && sc_ready && !sc_failed &&
+			(sc_draw.value || tt_lean) && cl.worldmodel;
 }
 
 /*
@@ -238,27 +241,29 @@ static void SC_Info_f (void)
 
 /*
 ================
-SC_Init
+SC_Probe
 
-From R_Init: is there a cartridge with the Quake Accelerator, and does
-it speak this protocol?
+Is there a cartridge with the Quake Accelerator, and does it speak this
+protocol? In supervisor mode: from main through Supexec, to know whether
+it can play with little memory, or from SC_Init. Asked once, and the
+answer kept.
 ================
 */
-void SC_Init (void)
+static int		sc_probed;		// 1 it is there, -1 it isn't, 0 not asked
+static char		sc_said[MD_RESULT_SIZE + 40];	// for SC_Init to say
+
+long SC_Probe (void)
 {
-	static unsigned short	hello;
 	char	text[MD_RESULT_SIZE];
 	int		rc;
 
-	Cvar_RegisterVariable (&sc_draw);
-	Cvar_RegisterVariable (&sc_pipeline);
-	Cvar_RegisterVariable (&sc_stats);
-	Cmd_AddCommand ("scinfo", SC_Info_f);
-
+	if (sc_probed)
+		return sc_probed > 0;
+	sc_probed = -1;
 	if (COM_CheckParm ("-nosidecart"))
 	{
-		Con_Printf ("SidecarT: not looked for (-nosidecart)\n");
-		return;
+		strcpy (sc_said, "not looked for (-nosidecart)");
+		return 0;
 	}
 
 	SC_BusBegin ();
@@ -266,8 +271,8 @@ void SC_Init (void)
 			STATUS[MD_ST_MAGIC] != MD_STATUS_MAGIC)
 	{
 		SC_BusEnd ();
-		Con_Printf ("SidecarT: none\n");
-		return;
+		strcpy (sc_said, "none");
+		return 0;
 	}
 	SC_Settle ();
 	sc_timeout = TIMEOUT_DETECT;
@@ -277,20 +282,41 @@ void SC_Init (void)
 	if (rc)
 	{
 		SC_BusEnd ();
-		Con_Printf ("SidecarT: no answer to HELLO\n");
-		return;
+		strcpy (sc_said, "no answer to HELLO");
+		return 0;
 	}
 	if (STATUS[MD_ST_PROTO] != MD_PROTOCOL_VERSION ||
 			!(STATUS[MD_ST_CAPS] & MD_CAP_PACK))
 	{
-		Con_Printf ("SidecarT: %s speaks protocol %d, not %d\n", text,
+		sprintf (sc_said, "%s speaks protocol %d, not %d", text,
 				STATUS[MD_ST_PROTO], MD_PROTOCOL_VERSION);
 		SC_BusEnd ();
-		return;
+		return 0;
 	}
 	SC_BusEnd ();
-	sc_present = true;
-	Con_Printf ("SidecarT: %s draws the view\n", text);
+	sprintf (sc_said, "%s draws the view", text);
+	sc_probed = 1;
+	return 1;
+}
+
+/*
+================
+SC_Init
+
+From R_Init: the cartridge, if SC_Probe finds it
+================
+*/
+void SC_Init (void)
+{
+	Cvar_RegisterVariable (&sc_draw);
+	Cvar_RegisterVariable (&sc_pipeline);
+	Cvar_RegisterVariable (&sc_stats);
+	Cmd_AddCommand ("scinfo", SC_Info_f);
+
+	sc_present = SC_Probe ();
+	Con_Printf ("SidecarT: %s\n", sc_said);
+	if (tt_lean)
+		Con_Printf ("SidecarT: lean, the TT keeping what the game needs\n");
 }
 
 /*
@@ -390,6 +416,9 @@ void SC_NewMap (void)
 		return;
 	if (!SC_BuildPack (why, sizeof (why)))
 	{
+		if (tt_lean)
+			Sys_Error ("The Quake Accelerator can't draw %s: %s",
+					cl.worldmodel->name, why);
 		SC_Result (text, sizeof (text));
 		Con_Printf ("SidecarT: %s; the TT draws this level\n", why);
 		if (text[0])

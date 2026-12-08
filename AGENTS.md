@@ -128,6 +128,13 @@ game, not by Hatari's frames a second alone.
   call saves and restores the FPU's registers with `fmovem`, which costs
   more than the work in a short function. Put the float work in a
   `noinline` helper of its own (`R_FixSetup`, `R_VDistSet`, `R_NodeSide`).
+- **GCC 13 can compare a float without testing it.** A float a function
+  returns comes back in d0. Stored with `move.l` and then compared, it was
+  branched on with `fbcc`, on whatever the 68882 had last tested. So the
+  planes' `signbits` (`Mod_LoadPlanes`) were wrong wherever the last test
+  had been negative, and changed with what ran before. Test such a float's
+  bits (`Q_FORDER`), and run `tools/fpcc.py` after a build: it lists each
+  `fbcc` after a call with no FPU instruction between, and lists none now.
 - **The 256-byte caches.** A long C path misses the instruction cache all
   the way; `tools/funcstat.py` shows the misses. The inner loops are
   assembly, short, with their variables in registers: GCC kept span_p and
@@ -295,24 +302,34 @@ for the projection kept a frame), the faces 465 KB, the textures 440 KB
 and the light 205 KB; the edicts are 535 KB and the QuakeC 413 KB. Doing
 without the textures' largest mips would save 0.3 to 0.4 MB, which still
 leaves too little for the cache.
-Quake reads a map whole into the hunk's temporary space before it unpacks
-it (1.4 MB for `start`), and that peak sets the 5.3 MB minimum: a 5.0 MB
-hunk can't load `start`. A build that read the map a lump at a time, kept
-a second hunk in ST-RAM (the QuakeC, the edicts, the textures and the
-light, and the cache above them), each hunk spilling into the other, and
-left out the textures' largest mips still couldn't load `start` with 2 MB
-of ST-RAM and 4 MB of TT-RAM: 2789K of TT-RAM and 1403K of ST-RAM were
-used to the last few hundred bytes, before any model or sound. It would
-take about 0.8 MB more, from fewer edicts, a smaller surface cache, one
-screen, a smaller stack, fewer particles and sockets, and vertices without
-their projection, to load every level and leave the cache room for a few
-models and sounds.
-With 8 MB (`TTRAM=8`) the hunk is 7.0 MB, and `tests/mem.txt` loads every
-level, the cache filling what each leaves, with 90 to 490 KB free: what
-the cache leaves, which depends on what it kept from the levels before.
+id's Quake read a map whole into the hunk's temporary space before it
+unpacked it (1.4 MB for `start`); TTQuake reads it a lump at a time
+(`Mod_ReadLump`). With 8 MB, the most the hunk then holds in a level is
+3.4 to 4.5 MB (`ttmem`'s "the most held"), under id's 5.3 MB minimum,
+which stands.
+With less, and the Quake Accelerator, TTQuake runs lean (`tt_lean`): the
+TT keeps only what the game needs, and 2 MB of ST-RAM and 4 MB of TT-RAM
+play every level. The hunk is then 2700K of TT-RAM and the cache has
+1391K of ST-RAM besides (`Cache_Arena`, `zone.c`). A level takes 1.5 to
+1.9 MB of the hunk's low end, and the most the hunk holds is while the
+pack is made, at its top: the faces, corners and vertices, and while the
+faces are read, the BSP's edges and its vertices in floats. That was
+2.45 MB, for E1M4, 195 KB less than the hunk; `LEAN_HUNK` and `LEAN_TOTAL`
+(`sys_tt.c`) are 2.5 and 3.5 MB. Look at "the most held" after a change
+to what a level loads or to the pack. Before lean, a build that kept a
+second hunk in ST-RAM and left out the textures' largest mips still
+couldn't load `start` with 2 and 4 MB: what drawing needs had to go.
+The pack is made from the files in both modes, so a level's pack is the
+same lean or not: each level's pack id (`scinfo`), full and with `-lean`,
+matched.
+With 8 MB (`TTRAM=8`) the hunk is 6.6 MB, and `tests/mem.txt` loads every
+level, the cache filling what each leaves of the hunk and of ST-RAM, with
+68 KB to 1.3 MB free in all: what the cache leaves, which depends on what
+it kept from the levels before.
 With 16 MB the surface cache is 1 MB, not 256 KB (`vid_tt.c`), the hunk
-is 15.4 MB, and `tests/mem.txt` loads every level with 5.0 to 7.6 MB
-free: the cache keeps every level's sounds and models.
+is 14.6 MB, and `tests/mem.txt` loads every level with 4.8 to 7.2 MB of
+the hunk free, and ST-RAM's cache unused: the cache keeps every level's
+sounds and models.
 The game's stack is 224 KB (`GAME_STACK`, `tt.h`), as id's renderer
 keeps its largest arrays on it: the edges and surfaces, and the spans or
 a brush model's clipped edges. Until December 2026 it was 192 KB, with

@@ -127,5 +127,10 @@ void *Cache_Alloc (cache_user_t *c, int size, char *name);
 
 void Cache_Report (void);
 
+#ifdef TTQUAKE
+// TTQuake: memory for the cache besides the hunk's, given before Host_Init
+void Cache_Arena (void *base, int size);
+#endif
+
 
 

@@ -1225,6 +1225,9 @@ QUAKE FILESYSTEM
 */
 
 int     com_filesize;
+#ifdef TTQUAKE
+int     com_filebase;	// TTQuake: where in its handle's file it starts (a pak's)
+#endif
 
 
 //
@@ -1434,6 +1437,9 @@ int COM_FindFile (char *filename, int *handle, FILE **file)
 						if (*file)
 							fseek (*file, pak->files[i].filepos, SEEK_SET);
 					}
+#ifdef TTQUAKE
+					com_filebase = pak->files[i].filepos;
+#endif
 					com_filesize = pak->files[i].filelen;
 					return com_filesize;
 				}
@@ -1476,6 +1482,9 @@ int COM_FindFile (char *filename, int *handle, FILE **file)
 
 			Sys_Printf ("FindFile: %s\n",netpath);
 			com_filesize = Sys_FileOpenRead (netpath, &i);
+#ifdef TTQUAKE
+			com_filebase = 0;
+#endif
 			if (handle)
 				*handle = i;
 			else
@@ -1544,6 +1553,24 @@ void COM_CloseFile (int h)
 	Sys_FileClose (h);
 }
 
+
+#ifdef TTQUAKE
+/*
+============
+COM_ReadPart
+
+TTQuake: len bytes at ofs in a file COM_OpenFile opened, which starts at
+base in its handle's file (com_filebase): a level's lumps and the
+SidecarT's pack are read a piece at a time
+============
+*/
+void COM_ReadPart (int h, int base, int ofs, void *buf, int len)
+{
+	Sys_FileSeek (h, base + ofs);
+	if (Sys_FileRead (h, buf, len) != len)
+		Sys_Error ("COM_ReadPart: %i bytes at %i not read", len, ofs);
+}
+#endif
 
 /*
 ============

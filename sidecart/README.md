@@ -13,10 +13,9 @@ to the TT's eight planes in the cartridge window. The TT copies it to the
 screen while the RP2040 draws the next.
 
 Without the Multi-device, or if it stops answering, `TTQUAKE.TOS` draws
-the view itself, as it always has, so one program serves both.
-
-This is a first version. It has been run in EmuMD only, not yet on a
-SidecarT, so its speed on a TT isn't known.
+the view itself, as it always has, so one program serves both. With too
+little memory for the TT to draw, it runs only with the Multi-device:
+see [With less memory](#with-less-memory).
 
 ## Installation
 
@@ -48,9 +47,11 @@ SELECT button.
 
 ## Each level
 
-When a level loads, the TT makes a pack of it from what it has loaded and
-sends it to the Multi-device, which keeps it in its flash. The pack holds
-what drawing needs and nothing else:
+When a level loads, the TT makes a pack of it and sends it to the
+Multi-device, which keeps it in its flash. What the game doesn't need, the
+TT reads from the level's files as it makes the pack: the faces, their
+corners and light, the textures' pixels and the skins. The pack holds what
+drawing needs and nothing else:
 
 - each BSP's planes, vertices, nodes, leaves, faces with their vertices,
   texture axes and submodels, without the hulls, the visibility or the
@@ -85,7 +86,8 @@ SidecarT: maps/e1m3.bsp, 991 KB, light in 4 bits, no mip 1 in 10 of 73 textures,
 ```
 
 If a level still won't fit, or doesn't arrive, the TT draws that level
-and tries the Multi-device again at the next.
+and tries the Multi-device again at the next. With less memory, the game
+stops instead (below).
 
 ## Each frame
 
@@ -103,6 +105,21 @@ and converted on the TT.
 The TT's 68030 data cache is turned off only while it touches the
 cartridge (`SC_BusBegin` and `SC_BusEnd`).
 
+## With less memory
+
+TTQuake needs 5.3 MB for its hunk to draw the view itself. With less, and
+the Multi-device, it runs lean: the TT keeps of each level only what the
+game needs (its planes, nodes, leaves, clip hulls and visibility, and its
+textures' names and axes), and of each model all but its skins. It has no
+surface cache or z buffer, and 512 particles. A TT with 2 MB of ST-RAM
+and 4 MB of TT-RAM plays every level this way. `-lean` on the command
+line asks for it with more memory.
+
+Lean, the TT has nothing to draw with, so if the Multi-device stops
+answering, or a level won't go into its flash, the game stops with a
+message. Without the Multi-device, TTQuake says how much more memory it
+needs, with and without it, and stops.
+
 ## Settings and commands
 
 | | What it does |
@@ -112,6 +129,7 @@ cartridge (`SC_BusBegin` and `SC_BusEnd`).
 | `sc_stats 0` or `1` | 1 prints, every 100 frames, the time waited for the Multi-device, the words sent, and the most edges, surfaces, spans, surfaces made, models and particles in a frame, with what it ran out of. |
 | `scinfo` | The Multi-device's state: its version, the pack, errors, and the last frame's counts and times. |
 | `-nosidecart` | On the command line: don't look for it. |
+| `-lean` | On the command line: run lean, as with too little memory to draw (above). |
 
 ## Trying it on a TT
 

@@ -25,6 +25,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "quakedef.h"
 #include "r_local.h"
 #ifdef TTQUAKE
+#include "tt.h"
 #include "sc_tt.h"
 #include "quake_md_protocol.h"
 #endif
@@ -92,6 +93,11 @@ void R_InitParticles (void)
 	{
 		r_numparticles = MAX_PARTICLES;
 	}
+#ifdef TTQUAKE
+	// TTQuake: in lean mode (tt.h) the Quake Accelerator makes them
+	if (tt_lean)
+		r_numparticles = ABSOLUTE_MIN_PARTICLES;
+#endif
 
 	particles = (particle_t *)
 			Hunk_AllocName (r_numparticles * sizeof(particle_t), "particles");

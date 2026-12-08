@@ -21,14 +21,19 @@
 /* sys_tt.c: a Falcon, not a TT */
 extern int tt_falcon;
 
+/* sys_tt.c: lean, with too little memory for the TT's own renderer, and
+ * the Quake Accelerator drawing the view. The TT keeps of each level what
+ * the game needs, and of each alias model all but its skins; the
+ * accelerator's pack is read from the files (sc_pack_tt.c). There is no
+ * surface cache or z buffer, and if the accelerator stops, so does the
+ * game. -lean asks for it with memory enough. */
+extern int tt_lean;
+
 /* Memory: TT-RAM where there is some, else ST-RAM; ST-RAM for what the
  * video and DMA sound read. Blocks start on 16 bytes. Never freed but by
  * the program's end. */
 void *TT_AllocAny (long size);
 void *TT_AllocST (long size);
-long TT_FreeAny (void);			/* largest block TT_AllocAny could give, less
-								   the ST-RAM the screens and sound need if
-								   it is ST-RAM */
 
 /* The game's stack. id's renderer keeps its work there: the edges and
  * surfaces (R_EdgeDrawing, 125 KB), and the spans (R_ScanEdges, 47 KB) or

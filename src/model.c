@@ -28,6 +28,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "quakedef.h"
 #include "r_local.h"
+#ifdef TTQUAKE
+#include "tt.h"
+#endif
 
 model_t	*loadmodel;
 char	loadname[32];	// for hunk tags
@@ -273,6 +276,12 @@ Mod_LoadModel
 Loads a model into the cache
 ==================
 */
+#ifdef TTQUAKE
+// TTQuake: the map being loaded, read a lump at a time (Mod_ReadLump), or
+// -1 if it is all in memory
+static int	mod_file = -1, mod_filebase;
+#endif
+
 model_t *Mod_LoadModel (model_t *mod, qboolean crash)
 {
 	unsigned *buf;
@@ -299,6 +308,25 @@ model_t *Mod_LoadModel (model_t *mod, qboolean crash)
 //
 // load the file
 //
+#ifdef TTQUAKE
+// TTQuake: of a map, its header: the lumps are read as they are needed
+// (Mod_ReadLump), not the whole file into the hunk's temporary space
+// first, 1.4 MB for start
+	if (!Q_strcmp (COM_FileExtension (mod->name), "bsp"))
+	{
+		COM_OpenFile (mod->name, &mod_file);
+		if (mod_file == -1)
+		{
+			if (crash)
+				Sys_Error ("Mod_NumForName: %s not found", mod->name);
+			return NULL;
+		}
+		mod_filebase = com_filebase;
+		COM_ReadPart (mod_file, mod_filebase, 0, stackbuf, sizeof(dheader_t));
+		buf = (unsigned *)stackbuf;
+	}
+	else
+#endif
 	buf = (unsigned *)COM_LoadStackFile (mod->name, stackbuf, sizeof(stackbuf));
 	if (!buf)
 	{
@@ -335,6 +363,13 @@ model_t *Mod_LoadModel (model_t *mod, qboolean crash)
 		Mod_LoadBrushModel (mod, buf);
 		break;
 	}
+#ifdef TTQUAKE
+	if (mod_file != -1)
+	{
+		COM_CloseFile (mod_file);
+		mod_file = -1;
+	}
+#endif
 
 	return mod;
 }
@@ -366,6 +401,36 @@ model_t *Mod_ForName (char *name, qboolean crash)
 
 byte	*mod_base;
 
+#ifdef TTQUAKE
+/*
+=================
+Mod_ReadLump
+
+TTQuake: a lump of the map into the hunk's temporary space, where
+mod_base + l->fileofs finds it
+=================
+*/
+static void Mod_ReadLump (lump_t *l)
+{
+	byte	*buf;
+
+	if (mod_file == -1)
+		return;		// the whole file is at mod_base
+	buf = Hunk_TempAlloc (l->filelen);
+	COM_ReadPart (mod_file, mod_filebase, l->fileofs, buf, l->filelen);
+	mod_base = buf - l->fileofs;
+}
+
+/* TTQuake: len bytes at ofs in a lump of the map, from wherever it is */
+static void Mod_ReadAt (lump_t *l, int ofs, void *buf, int len)
+{
+	if (mod_file == -1)
+		memcpy (buf, mod_base + l->fileofs + ofs, len);
+	else
+		COM_ReadPart (mod_file, mod_filebase, l->fileofs + ofs, buf, len);
+}
+#endif
+
 
 /*
 =================
@@ -380,15 +445,30 @@ void Mod_LoadTextures (lump_t *l)
 	texture_t	*anims[10];
 	texture_t	*altanims[10];
 	dmiptexlump_t *m;
+#ifdef TTQUAKE
+	miptex_t	mtbuf;
+#endif
 
 	if (!l->filelen)
 	{
 		loadmodel->textures = NULL;
 		return;
 	}
+#ifdef TTQUAKE
+	// TTQuake: the lump's table, then each texture's header and pixels,
+	// from the map's file, not the whole lump into the hunk's temporary
+	// space first: up to 583 KB, of which lean mode (tt.h) keeps only the
+	// headers
+	Mod_ReadAt (l, 0, &num, 4);
+	num = LittleLong (num);
+	m = Hunk_TempAlloc (4 + num * 4);
+	m->nummiptex = num;
+	Mod_ReadAt (l, 4, m->dataofs, num * 4);
+#else
 	m = (dmiptexlump_t *)(mod_base + l->fileofs);
 	
 	m->nummiptex = LittleLong (m->nummiptex);
+#endif
 	
 	loadmodel->numtextures = m->nummiptex;
 	loadmodel->textures = Hunk_AllocName (m->nummiptex * sizeof(*loadmodel->textures) , loadname);
@@ -398,7 +478,12 @@ void Mod_LoadTextures (lump_t *l)
 		m->dataofs[i] = LittleLong(m->dataofs[i]);
 		if (m->dataofs[i] == -1)
 			continue;
+#ifdef TTQUAKE
+		mt = &mtbuf;
+		Mod_ReadAt (l, m->dataofs[i], mt, sizeof(miptex_t));
+#else
 		mt = (miptex_t *)((byte *)m + m->dataofs[i]);
+#endif
 		mt->width = LittleLong (mt->width);
 		mt->height = LittleLong (mt->height);
 		for (j=0 ; j<MIPLEVELS ; j++)
@@ -407,6 +492,12 @@ void Mod_LoadTextures (lump_t *l)
 		if ( (mt->width & 15) || (mt->height & 15) )
 			Sys_Error ("Texture %s is not 16 aligned", mt->name);
 		pixels = mt->width*mt->height/64*85;
+#ifdef TTQUAKE
+		// TTQuake: in lean mode (tt.h) the pixels stay in the map's file,
+		// for the SidecarT's pack (sc_pack_tt.c)
+		if (tt_lean)
+			pixels = 0;
+#endif
 		tx = Hunk_AllocName (sizeof(texture_t) +pixels, loadname );
 		loadmodel->textures[i] = tx;
 
@@ -416,9 +507,17 @@ void Mod_LoadTextures (lump_t *l)
 		for (j=0 ; j<MIPLEVELS ; j++)
 			tx->offsets[j] = mt->offsets[j] + sizeof(texture_t) - sizeof(miptex_t);
 		// the pixels immediately follow the structures
+#ifdef TTQUAKE
+		Mod_ReadAt (l, m->dataofs[i] + sizeof(miptex_t), tx+1, pixels);
+#else
 		memcpy ( tx+1, mt+1, pixels);
+#endif
 		
+#ifdef TTQUAKE
+		if (!Q_strncmp(mt->name,"sky",3) && pixels)
+#else
 		if (!Q_strncmp(mt->name,"sky",3))	
+#endif
 			R_InitSky (tx);
 	}
 
@@ -759,6 +858,94 @@ static void Mod_SetBox (short *box, float *mins, float *maxs)
 }
 #endif
 
+#ifdef TTQUAKE
+/*
+================
+Mod_TexExtents
+
+TTQuake: CalcSurfaceExtents' sums, from a face's n corners: the SidecarT's
+pack makes a face's extents from the map's file too (sc_pack_tt.c)
+================
+*/
+void Mod_TexExtents (float **corner, int n, mtexinfo_t *tex,
+	short *texturemins, short *extents)
+{
+	float	mins[2], maxs[2], val;
+	int		i,j;
+	int		bmins[2], bmaxs[2];
+
+	mins[0] = mins[1] = 999999;
+	maxs[0] = maxs[1] = -99999;
+
+	for (i=0 ; i<n ; i++)
+	{
+		for (j=0 ; j<2 ; j++)
+		{
+			val = corner[i][0] * tex->vecs[j][0] + 
+				corner[i][1] * tex->vecs[j][1] +
+				corner[i][2] * tex->vecs[j][2] +
+				tex->vecs[j][3];
+			if (val < mins[j])
+				mins[j] = val;
+			if (val > maxs[j])
+				maxs[j] = val;
+		}
+	}
+
+	for (i=0 ; i<2 ; i++)
+	{	
+		bmins[i] = floor(mins[i]/16);
+		bmaxs[i] = ceil(maxs[i]/16);
+
+		texturemins[i] = bmins[i] * 16;
+		extents[i] = (bmaxs[i] - bmins[i]) * 16;
+		if ( !(tex->flags & TEX_SPECIAL) && extents[i] > 256)
+			Sys_Error ("Bad surface extents");
+	}
+}
+
+void CalcSurfaceExtents (msurface_t *s)
+{
+	int		i,j, e;
+	mvertex_t	*v;
+	float	boxmins[3], boxmaxs[3];
+	float	*corner[MAX_FACE_CORNERS];
+
+	if (s->numedges > MAX_FACE_CORNERS)
+		Sys_Error ("%s has a face of %i edges", loadmodel->name, s->numedges);
+
+	boxmins[0] = boxmins[1] = boxmins[2] = 999999;
+	boxmaxs[0] = boxmaxs[1] = boxmaxs[2] = -999999;
+
+	for (i=0 ; i<s->numedges ; i++)
+	{
+		e = loadmodel->surfedges[s->firstedge+i];
+		if (e >= 0)
+			v = &loadmodel->vertexes[loadmodel->edges[e].v[0]];
+		else
+			v = &loadmodel->vertexes[loadmodel->edges[-e].v[1]];
+		corner[i] = v->position;
+
+		for (j=0 ; j<3 ; j++)
+		{
+			if (v->position[j] < boxmins[j])
+				boxmins[j] = v->position[j];
+			if (v->position[j] > boxmaxs[j])
+				boxmaxs[j] = v->position[j];
+		}
+	}
+
+	Mod_TexExtents (corner, s->numedges, s->texinfo, s->texturemins,
+		s->extents);
+
+	for (i=0 ; i<3 ; i++)
+	{
+		boxmins[i] = floor (boxmins[i]);
+		boxmaxs[i] = ceil (boxmaxs[i]);
+	}
+	Mod_SetBox (s->box, boxmins, boxmaxs);
+}
+#else
 void CalcSurfaceExtents (msurface_t *s)
 {
 	float	mins[2], maxs[2], val;
@@ -766,12 +953,6 @@ void CalcSurfaceExtents (msurface_t *s)
 	mvertex_t	*v;
 	mtexinfo_t	*tex;
 	int		bmins[2], bmaxs[2];
-#ifdef TTQUAKE
-	float	boxmins[3], boxmaxs[3];
-
-	boxmins[0] = boxmins[1] = boxmins[2] = 999999;
-	boxmaxs[0] = boxmaxs[1] = boxmaxs[2] = -999999;
-#endif
 
 	mins[0] = mins[1] = 999999;
 	maxs[0] = maxs[1] = -99999;
@@ -785,16 +966,6 @@ void CalcSurfaceExtents (msurface_t *s)
 			v = &loadmodel->vertexes[loadmodel->edges[e].v[0]];
 		else
 			v = &loadmodel->vertexes[loadmodel->edges[-e].v[1]];
-
-#ifdef TTQUAKE
-		for (j=0 ; j<3 ; j++)
-		{
-			if (v->position[j] < boxmins[j])
-				boxmins[j] = v->position[j];
-			if (v->position[j] > boxmaxs[j])
-				boxmaxs[j] = v->position[j];
-		}
-#endif
 		
 		for (j=0 ; j<2 ; j++)
 		{
@@ -820,15 +991,8 @@ void CalcSurfaceExtents (msurface_t *s)
 			Sys_Error ("Bad surface extents");
 	}
 
-#ifdef TTQUAKE
-	for (i=0 ; i<3 ; i++)
-	{
-		boxmins[i] = floor (boxmins[i]);
-		boxmaxs[i] = ceil (boxmaxs[i]);
-	}
-	Mod_SetBox (s->box, boxmins, boxmaxs);
-#endif
 }
+#endif
 
 
 /*
@@ -1226,7 +1390,15 @@ void Mod_LoadPlanes (lump_t *l)
 		for (j=0 ; j<3 ; j++)
 		{
 			out->normal[j] = LittleFloat (in->normal[j]);
+#ifdef TTQUAKE
+			// TTQuake: from the float's bits (Q_FORDER), as GCC 13 branched
+			// on the 68882's last test without testing the float, which
+			// LittleFloat returns in d0: the bits came out wrong wherever the
+			// last test had been negative
+			if (Q_FORDER (out->normal[j]) < 0)
+#else
 			if (out->normal[j] < 0)
+#endif
 				bits |= 1<<j;
 		}
 
@@ -1293,6 +1465,34 @@ void Mod_LoadBrushModel (model_t *mod, void *buffer)
 
 // load into heap
 	
+#ifdef TTQUAKE
+// TTQuake: each lump read as it is needed (Mod_ReadLump); in lean mode
+// (tt.h) only those the game needs, and the textures' names and sizes
+#define LOAD(fn, n)	(Mod_ReadLump (&header->lumps[n]), fn (&header->lumps[n]))
+	if (!tt_lean)
+	{
+		LOAD (Mod_LoadVertexes, LUMP_VERTEXES);
+		LOAD (Mod_LoadEdges, LUMP_EDGES);
+		LOAD (Mod_LoadSurfedges, LUMP_SURFEDGES);
+	}
+	Mod_LoadTextures (&header->lumps[LUMP_TEXTURES]);	// reads its own
+	if (!tt_lean)
+		LOAD (Mod_LoadLighting, LUMP_LIGHTING);
+	LOAD (Mod_LoadPlanes, LUMP_PLANES);
+	LOAD (Mod_LoadTexinfo, LUMP_TEXINFO);
+	if (!tt_lean)
+	{
+		LOAD (Mod_LoadFaces, LUMP_FACES);
+		LOAD (Mod_LoadMarksurfaces, LUMP_MARKSURFACES);
+	}
+	LOAD (Mod_LoadVisibility, LUMP_VISIBILITY);
+	LOAD (Mod_LoadLeafs, LUMP_LEAFS);
+	LOAD (Mod_LoadNodes, LUMP_NODES);
+	LOAD (Mod_LoadClipnodes, LUMP_CLIPNODES);
+	LOAD (Mod_LoadEntities, LUMP_ENTITIES);
+	LOAD (Mod_LoadSubmodels, LUMP_MODELS);
+#undef LOAD
+#else
 	Mod_LoadVertexes (&header->lumps[LUMP_VERTEXES]);
 	Mod_LoadEdges (&header->lumps[LUMP_EDGES]);
 	Mod_LoadSurfedges (&header->lumps[LUMP_SURFEDGES]);
@@ -1308,6 +1508,7 @@ void Mod_LoadBrushModel (model_t *mod, void *buffer)
 	Mod_LoadClipnodes (&header->lumps[LUMP_CLIPNODES]);
 	Mod_LoadEntities (&header->lumps[LUMP_ENTITIES]);
 	Mod_LoadSubmodels (&header->lumps[LUMP_MODELS]);
+#endif
 
 	Mod_MakeHull0 ();
 	
@@ -1448,7 +1649,11 @@ void * Mod_LoadAliasGroup (void * pin, int *pframeindex, int numv,
 	for (i=0 ; i<numframes ; i++)
 	{
 		*poutintervals = LittleFloat (pin_intervals->interval);
+#ifdef TTQUAKE
+		if (Q_FORDER (*poutintervals) <= 0)	// TTQuake: as Mod_LoadPlanes
+#else
 		if (*poutintervals <= 0.0)
+#endif
 			Sys_Error ("Mod_LoadAliasGroup: interval<=0");
 
 		poutintervals++;
@@ -1483,6 +1688,15 @@ void * Mod_LoadAliasSkin (void * pin, int *pskinindex, int skinsize,
 	byte	*pskin, *pinskin;
 	unsigned short	*pusskin;
 
+#ifdef TTQUAKE
+	// TTQuake: in lean mode (tt.h) the skin stays in the model's file, for
+	// the SidecarT's pack (sc_pack_tt.c)
+	if (tt_lean)
+	{
+		*pskinindex = 0;
+		return (byte *)pin + skinsize;
+	}
+#endif
 	pskin = Hunk_AllocName (skinsize * r_pixbytes, loadname);
 	pinskin = (byte *)pin;
 	*pskinindex = (byte *)pskin - (byte *)pheader;
@@ -1546,7 +1760,11 @@ void * Mod_LoadAliasSkinGroup (void * pin, int *pskinindex, int skinsize,
 	for (i=0 ; i<numskins ; i++)
 	{
 		*poutskinintervals = LittleFloat (pinskinintervals->interval);
+#ifdef TTQUAKE
+		if (Q_FORDER (*poutskinintervals) <= 0)	// TTQuake: as Mod_LoadPlanes
+#else
 		if (*poutskinintervals <= 0)
+#endif
 			Sys_Error ("Mod_LoadAliasSkinGroup: interval<=0");
 
 		poutskinintervals++;
@@ -1883,7 +2101,11 @@ void * Mod_LoadSpriteGroup (void * pin, mspriteframe_t **ppframe)
 	for (i=0 ; i<numframes ; i++)
 	{
 		*poutintervals = LittleFloat (pin_intervals->interval);
+#ifdef TTQUAKE
+		if (Q_FORDER (*poutintervals) <= 0)	// TTQuake: as Mod_LoadPlanes
+#else
 		if (*poutintervals <= 0.0)
+#endif
 			Sys_Error ("Mod_LoadSpriteGroup: interval<=0");
 
 		poutintervals++;
