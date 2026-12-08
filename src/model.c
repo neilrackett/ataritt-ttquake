@@ -278,14 +278,18 @@ Loads a model into the cache
 */
 #ifdef TTQUAKE
 // TTQuake: the map being loaded, read a lump at a time (Mod_ReadLump), or
-// -1 if it is all in memory
-static int	mod_file = -1, mod_filebase;
+// the alias model, read as it is parsed (Mod_ReadNext, from mod_ofs); -1 if
+// it is all in memory
+static int	mod_file = -1, mod_filebase, mod_ofs;
 #endif
 
 model_t *Mod_LoadModel (model_t *mod, qboolean crash)
 {
 	unsigned *buf;
 	byte	stackbuf[1024];		// avoid dirtying the cache heap
+#ifdef TTQUAKE
+	char	*ext;
+#endif
 
 	if (mod->type == mod_alias)
 	{
@@ -309,10 +313,11 @@ model_t *Mod_LoadModel (model_t *mod, qboolean crash)
 // load the file
 //
 #ifdef TTQUAKE
-// TTQuake: of a map, its header: the lumps are read as they are needed
-// (Mod_ReadLump), not the whole file into the hunk's temporary space
-// first, 1.4 MB for start
-	if (!Q_strcmp (COM_FileExtension (mod->name), "bsp"))
+// TTQuake: of a map or an alias model, its header: the rest is read as it
+// is needed (Mod_ReadLump, Mod_ReadNext), not the whole file into the
+// hunk's temporary space first, 1.4 MB for start and 192 KB for the player
+	ext = COM_FileExtension (mod->name);
+	if (!Q_strcmp (ext, "bsp") || !Q_strcmp (ext, "mdl"))
 	{
 		COM_OpenFile (mod->name, &mod_file);
 		if (mod_file == -1)
@@ -322,7 +327,8 @@ model_t *Mod_LoadModel (model_t *mod, qboolean crash)
 			return NULL;
 		}
 		mod_filebase = com_filebase;
-		COM_ReadPart (mod_file, mod_filebase, 0, stackbuf, sizeof(dheader_t));
+		mod_ofs = Q_strcmp (ext, "bsp") ? sizeof(mdl_t) : sizeof(dheader_t);
+		COM_ReadPart (mod_file, mod_filebase, 0, stackbuf, mod_ofs);
 		buf = (unsigned *)stackbuf;
 	}
 	else
@@ -1496,6 +1502,188 @@ ALIAS MODELS
 ==============================================================================
 */
 
+#ifdef TTQUAKE
+/*
+=================
+Mod_ReadNext
+
+TTQuake: the next len bytes of the alias model's file, read straight to
+where they are kept. The model is read as it is parsed, not whole into the
+hunk's temporary space first: that was 192 KB for the player, beside the
+model being made, and the most the hunk held in a lean level (tt.h).
+=================
+*/
+static void Mod_ReadNext (void *buf, int len)
+{
+	if (Sys_FileRead (mod_file, buf, len) != len)
+		Sys_Error ("%s: %i bytes at %i not read", loadmodel->name, len,
+				mod_ofs);
+	mod_ofs += len;
+}
+
+/*
+=================
+Mod_LoadAliasFrame
+
+TTQuake: its vertices read into the hunk as they are: the file has them as
+they are kept
+=================
+*/
+void Mod_LoadAliasFrame (int *pframeindex, int numv, trivertx_t *pbboxmin,
+	trivertx_t *pbboxmax, aliashdr_t *pheader, char *name)
+{
+	trivertx_t		*pframe;
+	int				i;
+	daliasframe_t	inframe;
+
+	Mod_ReadNext (&inframe, sizeof(inframe));
+
+	strcpy (name, inframe.name);
+
+	for (i=0 ; i<3 ; i++)
+	{
+		pbboxmin->v[i] = inframe.bboxmin.v[i];
+		pbboxmax->v[i] = inframe.bboxmax.v[i];
+	}
+
+	pframe = Hunk_AllocName (numv * sizeof(*pframe), loadname);
+
+	*pframeindex = (byte *)pframe - (byte *)pheader;
+
+	Mod_ReadNext (pframe, numv * sizeof(*pframe));
+}
+
+
+/*
+=================
+Mod_LoadAliasGroup
+=================
+*/
+void Mod_LoadAliasGroup (int *pframeindex, int numv, trivertx_t *pbboxmin,
+	trivertx_t *pbboxmax, aliashdr_t *pheader, char *name)
+{
+	daliasgroup_t		ingroup;
+	maliasgroup_t		*paliasgroup;
+	int					i, numframes;
+	float				*poutintervals;
+
+	Mod_ReadNext (&ingroup, sizeof(ingroup));
+
+	numframes = LittleLong (ingroup.numframes);
+
+	paliasgroup = Hunk_AllocName (sizeof (maliasgroup_t) +
+			(numframes - 1) * sizeof (paliasgroup->frames[0]), loadname);
+
+	paliasgroup->numframes = numframes;
+
+	for (i=0 ; i<3 ; i++)
+	{
+		pbboxmin->v[i] = ingroup.bboxmin.v[i];
+		pbboxmax->v[i] = ingroup.bboxmax.v[i];
+	}
+
+	*pframeindex = (byte *)paliasgroup - (byte *)pheader;
+
+	poutintervals = Hunk_AllocName (numframes * sizeof (float), loadname);
+
+	paliasgroup->intervals = (byte *)poutintervals - (byte *)pheader;
+
+	// read where they are kept, and swapped there
+	Mod_ReadNext (poutintervals, numframes * sizeof (float));
+
+	for (i=0 ; i<numframes ; i++)
+	{
+		poutintervals[i] = LittleFloat (poutintervals[i]);
+		if (Q_FORDER (poutintervals[i]) <= 0)	// as Mod_LoadPlanes
+			Sys_Error ("Mod_LoadAliasGroup: interval<=0");
+	}
+
+	for (i=0 ; i<numframes ; i++)
+	{
+		Mod_LoadAliasFrame (&paliasgroup->frames[i].frame,
+							numv,
+							&paliasgroup->frames[i].bboxmin,
+							&paliasgroup->frames[i].bboxmax,
+							pheader, name);
+	}
+}
+
+
+/*
+=================
+Mod_LoadAliasSkin
+=================
+*/
+void Mod_LoadAliasSkin (int *pskinindex, int skinsize, aliashdr_t *pheader)
+{
+	byte	*pskin;
+
+	// in lean mode (tt.h) the skin stays in the model's file, unread: the
+	// SidecarT reads it from its own copy of the pak
+	if (tt_lean)
+	{
+		*pskinindex = 0;
+		mod_ofs += skinsize;
+		Sys_FileSeek (mod_file, mod_filebase + mod_ofs);
+		return;
+	}
+
+	// r_pixbytes is 1 on the TT: the skin is kept as the file has it
+	pskin = Hunk_AllocName (skinsize, loadname);
+	*pskinindex = (byte *)pskin - (byte *)pheader;
+
+	Mod_ReadNext (pskin, skinsize);
+}
+
+
+/*
+=================
+Mod_LoadAliasSkinGroup
+=================
+*/
+void Mod_LoadAliasSkinGroup (int *pskinindex, int skinsize,
+	aliashdr_t *pheader)
+{
+	daliasskingroup_t		ingroup;
+	maliasskingroup_t		*paliasskingroup;
+	int						i, numskins;
+	float					*poutskinintervals;
+
+	Mod_ReadNext (&ingroup, sizeof(ingroup));
+
+	numskins = LittleLong (ingroup.numskins);
+
+	paliasskingroup = Hunk_AllocName (sizeof (maliasskingroup_t) +
+			(numskins - 1) * sizeof (paliasskingroup->skindescs[0]),
+			loadname);
+
+	paliasskingroup->numskins = numskins;
+
+	*pskinindex = (byte *)paliasskingroup - (byte *)pheader;
+
+	poutskinintervals = Hunk_AllocName (numskins * sizeof (float),loadname);
+
+	paliasskingroup->intervals = (byte *)poutskinintervals - (byte *)pheader;
+
+	// read where they are kept, and swapped there
+	Mod_ReadNext (poutskinintervals, numskins * sizeof (float));
+
+	for (i=0 ; i<numskins ; i++)
+	{
+		poutskinintervals[i] = LittleFloat (poutskinintervals[i]);
+		if (Q_FORDER (poutskinintervals[i]) <= 0)	// as Mod_LoadPlanes
+			Sys_Error ("Mod_LoadAliasSkinGroup: interval<=0");
+	}
+
+	for (i=0 ; i<numskins ; i++)
+	{
+		Mod_LoadAliasSkin (&paliasskingroup->skindescs[i].skin, skinsize,
+				pheader);
+	}
+}
+
+#else	// id's
+
 /*
 =================
 Mod_LoadAliasFrame
@@ -1586,11 +1774,7 @@ void * Mod_LoadAliasGroup (void * pin, int *pframeindex, int numv,
 	for (i=0 ; i<numframes ; i++)
 	{
 		*poutintervals = LittleFloat (pin_intervals->interval);
-#ifdef TTQUAKE
-		if (Q_FORDER (*poutintervals) <= 0)	// TTQuake: as Mod_LoadPlanes
-#else
 		if (*poutintervals <= 0.0)
-#endif
 			Sys_Error ("Mod_LoadAliasGroup: interval<=0");
 
 		poutintervals++;
@@ -1625,15 +1809,6 @@ void * Mod_LoadAliasSkin (void * pin, int *pskinindex, int skinsize,
 	byte	*pskin, *pinskin;
 	unsigned short	*pusskin;
 
-#ifdef TTQUAKE
-	// TTQuake: in lean mode (tt.h) the skin stays in the model's file:
-	// the SidecarT reads it from its own copy of the pak
-	if (tt_lean)
-	{
-		*pskinindex = 0;
-		return (byte *)pin + skinsize;
-	}
-#endif
 	pskin = Hunk_AllocName (skinsize * r_pixbytes, loadname);
 	pinskin = (byte *)pin;
 	*pskinindex = (byte *)pskin - (byte *)pheader;
@@ -1697,11 +1872,7 @@ void * Mod_LoadAliasSkinGroup (void * pin, int *pskinindex, int skinsize,
 	for (i=0 ; i<numskins ; i++)
 	{
 		*poutskinintervals = LittleFloat (pinskinintervals->interval);
-#ifdef TTQUAKE
-		if (Q_FORDER (*poutskinintervals) <= 0)	// TTQuake: as Mod_LoadPlanes
-#else
 		if (*poutskinintervals <= 0)
-#endif
 			Sys_Error ("Mod_LoadAliasSkinGroup: interval<=0");
 
 		poutskinintervals++;
@@ -1718,6 +1889,7 @@ void * Mod_LoadAliasSkinGroup (void * pin, int *pskinindex, int skinsize,
 
 	return ptemp;
 }
+#endif
 
 
 /*
@@ -1744,6 +1916,12 @@ void Mod_LoadAliasModel (model_t *mod, void *buffer)
 	start = Hunk_LowMark ();
 
 	pinmodel = (mdl_t *)buffer;
+#ifdef TTQUAKE
+	// TTQuake: the rest is read from its file (Mod_ReadNext), which
+	// Mod_LoadModel opens for a .mdl
+	if (mod_file == -1)
+		Sys_Error ("%s: an alias model must be a .mdl", mod->name);
+#endif
 
 	version = LittleLong (pinmodel->version);
 	if (version != ALIAS_VERSION)
@@ -1821,13 +1999,29 @@ void Mod_LoadAliasModel (model_t *mod, void *buffer)
 	if (numskins < 1)
 		Sys_Error ("Mod_LoadAliasModel: Invalid # of skins: %d\n", numskins);
 
+#ifndef TTQUAKE
 	pskintype = (daliasskintype_t *)&pinmodel[1];
+#endif
 
 	pskindesc = Hunk_AllocName (numskins * sizeof (maliasskindesc_t),
 								loadname);
 
 	pheader->skindesc = (byte *)pskindesc - (byte *)pheader;
 
+#ifdef TTQUAKE
+	for (i=0 ; i<numskins ; i++)
+	{
+		daliasskintype_t	inskintype;
+
+		Mod_ReadNext (&inskintype, sizeof(inskintype));
+		pskindesc[i].type = LittleLong (inskintype.type);
+
+		if (pskindesc[i].type == ALIAS_SKIN_SINGLE)
+			Mod_LoadAliasSkin (&pskindesc[i].skin, skinsize, pheader);
+		else
+			Mod_LoadAliasSkinGroup (&pskindesc[i].skin, skinsize, pheader);
+	}
+#else
 	for (i=0 ; i<numskins ; i++)
 	{
 		aliasskintype_t	skintype;
@@ -1850,12 +2044,19 @@ void Mod_LoadAliasModel (model_t *mod, void *buffer)
 											skinsize, pheader);
 		}
 	}
+#endif
 
 //
 // set base s and t vertices
 //
 	pstverts = (stvert_t *)&pmodel[1];
+#ifdef TTQUAKE
+	// TTQuake: read where they are kept, and converted there
+	Mod_ReadNext (pstverts, pmodel->numverts * sizeof(stvert_t));
+	pinstverts = pstverts;
+#else
 	pinstverts = (stvert_t *)pskintype;
+#endif
 
 	pheader->stverts = (byte *)pstverts - (byte *)pheader;
 
@@ -1871,7 +2072,13 @@ void Mod_LoadAliasModel (model_t *mod, void *buffer)
 // set up the triangles
 //
 	ptri = (mtriangle_t *)&pstverts[pmodel->numverts];
+#ifdef TTQUAKE
+	// TTQuake: read where they are kept, and converted there
+	Mod_ReadNext (ptri, pmodel->numtris * sizeof(mtriangle_t));
+	pintriangles = (dtriangle_t *)ptri;
+#else
 	pintriangles = (dtriangle_t *)&pinstverts[pmodel->numverts];
+#endif
 
 	pheader->triangles = (byte *)ptri - (byte *)pheader;
 
@@ -1894,6 +2101,24 @@ void Mod_LoadAliasModel (model_t *mod, void *buffer)
 	if (numframes < 1)
 		Sys_Error ("Mod_LoadAliasModel: Invalid # of frames: %d\n", numframes);
 
+#ifdef TTQUAKE
+	for (i=0 ; i<numframes ; i++)
+	{
+		daliasframetype_t	inframetype;
+
+		Mod_ReadNext (&inframetype, sizeof(inframetype));
+		pheader->frames[i].type = LittleLong (inframetype.type);
+
+		if (pheader->frames[i].type == ALIAS_SINGLE)
+			Mod_LoadAliasFrame (&pheader->frames[i].frame, pmodel->numverts,
+					&pheader->frames[i].bboxmin, &pheader->frames[i].bboxmax,
+					pheader, pheader->frames[i].name);
+		else
+			Mod_LoadAliasGroup (&pheader->frames[i].frame, pmodel->numverts,
+					&pheader->frames[i].bboxmin, &pheader->frames[i].bboxmax,
+					pheader, pheader->frames[i].name);
+	}
+#else
 	pframetype = (daliasframetype_t *)&pintriangles[pmodel->numtris];
 
 	for (i=0 ; i<numframes ; i++)
@@ -1924,6 +2149,7 @@ void Mod_LoadAliasModel (model_t *mod, void *buffer)
 										pheader, pheader->frames[i].name);
 		}
 	}
+#endif
 
 	mod->type = mod_alias;
 

@@ -306,18 +306,28 @@ without the textures' largest mips would save 0.3 to 0.4 MB, which still
 leaves too little for the cache.
 id's Quake read a map whole into the hunk's temporary space before it
 unpacked it (1.4 MB for `start`); TTQuake reads it a lump at a time
-(`Mod_ReadLump`). With 8 MB, the most the hunk then holds in a level is
+(`Mod_ReadLump`). An alias model, too, was read whole there (192 KB for
+the player) while it was made at the low end; it is read as it is parsed
+now (`Mod_ReadNext`), its frames, texture coordinates and triangles
+straight to where they are kept, and the models it makes are the same
+byte for byte. With 8 MB, the most the hunk then holds in a level is
 3.4 to 4.5 MB (`ttmem`'s "the most held"), under id's 5.3 MB minimum,
 which stands.
 With less, and the Quake Accelerator, TTQuake runs lean (`tt_lean`): the
 TT keeps only what the game needs, and 2 MB of ST-RAM and 4 MB of TT-RAM
-play every level. The hunk is then 2700K of TT-RAM and the cache has
+play every level. The hunk is then 2861K of TT-RAM and the cache has
 1391K of ST-RAM besides (`Cache_Arena`, `zone.c`). A level takes 1.5 to
 1.9 MB of the hunk's low end, and the most the hunk holds is while it
-loads: 2.35 MB, for E1M4, 316 KB less than the hunk. Until the cartridge
-made the packs itself, the TT made them, at the hunk's top, and that was
-the most: 2.45 MB. `LEAN_HUNK` and `LEAN_TOTAL` (`sys_tt.c`) are 2.5 and
-3.5 MB. Look at "the most held" after a change to what a level loads.
+loads a model that the cache let go, so it depends on the levels before:
+2.21 MB in `tests/mem.txt` (E1M3), and 2.23 MB (E1M4) with the smaller
+hunk the 224 KB stack left. Until the cartridge made the packs itself,
+the TT made them, at the hunk's top, and that was the most: 2.45 MB;
+then each model read whole, 2.35 MB. `LEAN_HUNK` (`sys_tt.c`) is 2432K,
+151 KB over the most held, as 2.5 MB was 159 KB over 2.35 MB, and
+`LEAN_TOTAL` 1 MB more for the cache, 3456K: nothing more, as a TT's
+desk accessories and AUTO folder programs take some of the 2+4 MB. Short
+of either, TTQuake says how many K more it needs, and of which RAM. Look
+at "the most held" after a change to what a level loads.
 Before lean, a build that kept a second hunk in ST-RAM and left out the
 textures' largest mips still couldn't load `start` with 2 and 4 MB: what
 drawing needs had to go. The cartridge makes a level's pack from the
@@ -340,6 +350,17 @@ until `tt_falcon` landed there. `ttmem` gives the most of the stack used
 so far, 177 KB in `tests/mem.txt`, and the game stops with an error if a
 frame reaches its last KB (`check_stack`). Look at `ttmem` after adding
 to a function's locals on the renderer's path.
+Lean, the stack is 80 KB (`LEAN_STACK`, `tt.h`), which `main` chooses
+before it plans the hunk (`plan_memory`), so the hunk has the rest. Lean
+used 137 KB of it, nearly all of it PAK0's directory, 128 KB on the stack
+at once (`COM_LoadPackFile`, which reads it 64 files at a time now). The
+deepest now is a level's load, under id's 32 KB arrays in
+`Host_Loadgame_f` and `CL_ParseServerInfo`: 53 KB in `tests/mem.txt`
+and in `save`. Hatari's GEMDOS drive runs none of a hard disk driver's
+code on the stack, and the interrupts come on top, hence the rest.
+`m68k-atari-mintelf-gcc -fstack-usage` (`make clean`, then
+`make OPTFLAGS=-fstack-usage`) gives each function's frame in
+`build/*.su`.
 
 ## Xpad (gamepads)
 

@@ -460,7 +460,7 @@ static qboolean SC_CopyPak (int i, byte *buf)
 		percent = (int)(((offset + got) >> 10) * 100 / ((cp_size >> 10) + 1));
 		if (percent != shown && !rc)
 		{
-			printf ("\rCopying %s to its SD card (Esc to cancel): %i%%",
+			printf ("\rCopying %s to your SD card (Esc to cancel): %i%%",
 					name, percent);
 			fflush (stdout);
 			shown = percent;
@@ -480,7 +480,7 @@ static qboolean SC_CopyPak (int i, byte *buf)
 	}
 	if (!rc && cp_state == MD_CS_DONE)
 	{
-		printf ("\rCopied %s to its SD card in %lu s%20s\r\n", name,
+		printf ("\rCopied %s to your SD card in %lu s%20s\r\n", name,
 				(cp_now - t0 + 100) / 200, "");
 		return true;
 	}
@@ -540,7 +540,7 @@ long SC_Start (void)
 		sprintf (sc_said, "%s, but the TT's paks weren't found", hello_text);
 	else
 	{
-		// "Quake Accelerator v...: ID1/PAK0.PAK isn't on its SD card"
+		// "Quake Accelerator v...: ID1/PAK0.PAK not on SD card"
 		if ((hello_paksok & all) != all)
 			printf ("%s\r\n", hello_text);
 		if ((hello_paksok & all) != all && (hello_caps & MD_CAP_PAK_COPY))

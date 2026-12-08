@@ -263,14 +263,17 @@ TT-RAM the hunk is 6.6 MB, and every level loads. With 16 MB the hunk is
 14.6 MB, and the cache keeps every level's sounds and models with about
 5 MB to spare. id's Quake read a map whole into the hunk before it
 unpacked it, 1.4 MB for `start`; TTQuake reads it a lump at a time, and
-its textures one at a time (`Mod_LoadBrushModel`, `model.c`).
+its textures one at a time (`Mod_LoadBrushModel`, `model.c`). An alias
+model is read as it is parsed, its frames straight to where they are
+kept, not whole into the hunk first, which was 192 KB for the player
+(`Mod_LoadAliasModel`).
 
-The game runs on a stack of its own, 224 KB, as id's renderer keeps its
-largest arrays there; id's buffer for warping the view under water isn't
-among them, as TTQuake doesn't warp it. The surface cache is 256 KB; with
-16 MB it is 1 MB, and surfaces are made again less often. id's code made
-room for twice the planes a level has, and used half; TTQuake makes room
-for those it has (`model.c`).
+The game runs on a stack of its own, 224 KB (80 KB lean, below), as id's
+renderer keeps its largest arrays there; id's buffer for warping the
+view under water isn't among them, as TTQuake doesn't warp it. The
+surface cache is 256 KB; with 16 MB it is 1 MB, and surfaces are made
+again less often. id's code made room for twice the planes a level has,
+and used half; TTQuake makes room for those it has (`model.c`).
 
 ### Lean, with the Quake Accelerator
 
@@ -286,14 +289,17 @@ before anything else, and if it answers, TTQuake runs lean (`tt_lean`,
 - An alias model is loaded without its skins.
 - There is no z buffer or surface cache (`vid_tt.c`), and there are 512
   particles (`r_part.c`).
+- The game's stack is 80 KB, not 224 (`LEAN_STACK`, `tt.h`): the TT
+  never draws, and the deepest the stack goes is a level's load.
 - If the cartridge stops answering, or a level's pack won't go into its
   flash, the game stops with a message: the TT has nothing to draw with.
 
 A level then takes 1.5 to 1.9 MB of the hunk's low end. The most the
-hunk holds is while a level loads: 2.35 MB, for E1M4 (`ttmem`). So lean
-needs a hunk of 2.5 MB, and 3.5 MB with the cache. With 2 MB of ST-RAM and 4 MB of TT-RAM, the hunk is 2.6 MB of
-TT-RAM and the cache has 1.4 MB of ST-RAM besides, and every level
-loads. With less, TTQuake says how many MB more it needs, with the
+hunk holds is while a level loads a model: 2.23 MB at most, for E1M4
+(`ttmem`). So lean needs a hunk of 2432K, and 3456K with the cache. With
+2 MB of ST-RAM and 4 MB of TT-RAM, the hunk is 2.8 MB of TT-RAM and the
+cache has 1.4 MB of ST-RAM besides, and every level loads. With less,
+TTQuake says how many K more it needs, and of which RAM, with the
 accelerator and without, and stops.
 
 ## A SidecarT

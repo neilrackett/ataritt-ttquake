@@ -1704,7 +1704,14 @@ pack_t *COM_LoadPackFile (char *packfile)
 	int                             numpackfiles;
 	pack_t                  *pack;
 	int                             packhandle;
+#ifdef TTQUAKE
+	// TTQuake: the directory 64 files at a time, 4 KB: all 2048 at once
+	// were 128 KB of the stack, the most a lean game used (tt.h)
+	dpackfile_t             info[64];
+	int                             j, n;
+#else
 	dpackfile_t             info[MAX_FILES_IN_PACK];
+#endif
 	unsigned short          crc;
 
 	if (Sys_FileOpenRead (packfile, &packhandle) == -1)
@@ -1730,6 +1737,30 @@ pack_t *COM_LoadPackFile (char *packfile)
 	newfiles = Hunk_AllocName (numpackfiles * sizeof(packfile_t), "packfile");
 
 	Sys_FileSeek (packhandle, header.dirofs);
+#ifdef TTQUAKE
+	CRC_Init (&crc);
+	for (i=0 ; i<numpackfiles ; i+=n)
+	{
+		n = numpackfiles - i;
+		if (n > sizeof(info) / sizeof(info[0]))
+			n = sizeof(info) / sizeof(info[0]);
+		Sys_FileRead (packhandle, (void *)info, n * sizeof(dpackfile_t));
+
+	// crc the directory to check for modifications
+		for (j=0 ; j<n * sizeof(dpackfile_t) ; j++)
+			CRC_ProcessByte (&crc, ((byte *)info)[j]);
+
+	// parse the directory
+		for (j=0 ; j<n ; j++)
+		{
+			strcpy (newfiles[i+j].name, info[j].name);
+			newfiles[i+j].filepos = LittleLong(info[j].filepos);
+			newfiles[i+j].filelen = LittleLong(info[j].filelen);
+		}
+	}
+	if (crc != PAK0_CRC)
+		com_modified = true;
+#else
 	Sys_FileRead (packhandle, (void *)info, header.dirlen);
 
 // crc the directory to check for modifications
@@ -1746,6 +1777,7 @@ pack_t *COM_LoadPackFile (char *packfile)
 		newfiles[i].filepos = LittleLong(info[i].filepos);
 		newfiles[i].filelen = LittleLong(info[i].filelen);
 	}
+#endif
 
 	pack = Hunk_Alloc (sizeof (pack_t));
 	strcpy (pack->filename, packfile);

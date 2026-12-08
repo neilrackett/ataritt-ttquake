@@ -30,24 +30,25 @@
 #include "sc_tt.h"
 
 /* MiNTLib's stack: main()'s only. The game runs on a stack of its own,
- * GAME_STACK bytes (tt.h) in TT-RAM on 16 bytes (TOS loads a program 2
- * bytes off a long as often as not, and every long on a stack 2 bytes off
- * takes two bus cycles). The stack is filled with STACK_FILL so that ttmem
- * can say how deep it has been. */
+ * GAME_STACK bytes, or LEAN_STACK lean (tt.h), in TT-RAM on 16 bytes (TOS
+ * loads a program 2 bytes off a long as often as not, and every long on a
+ * stack 2 bytes off takes two bus cycles). The stack is filled with
+ * STACK_FILL so that ttmem can say how deep it has been. */
 long _stksize = 16 * 1024;
 #define STACK_FILL	0x5A
 #define STACK_FILL4	0x5A5A5A5AL
 #define STACK_GUARD	1024		// the bottom bytes checked each frame
 
 static byte *game_stack;
+long tt_stack_size = GAME_STACK;
 
 long TT_StackUsed (void)
 {
 	byte *p = game_stack;
 
-	while (p < game_stack + GAME_STACK && *p == STACK_FILL)
+	while (p < game_stack + tt_stack_size && *p == STACK_FILL)
 		p++;
-	return game_stack + GAME_STACK - p;
+	return game_stack + tt_stack_size - p;
 }
 
 /* calls fn with the stack pointer at top, and puts it back after */
@@ -116,11 +117,17 @@ void *TT_AllocST (long size)
 static long hunk_size, arena_size;
 static int hunk_mode, arena_mode;
 
-static void plan_memory (void)
+static void plan_memory (long stack)
 {
-	long tt = Mxalloc (-1, 1) - LIB_NEEDS;
+	long tt = Mxalloc (-1, 1);
 	long st = Mxalloc (-1, 0) - ST_NEEDS;
 
+	/* the game's stack (TT_AllocAny, in main): in TT-RAM if it fits */
+	if (tt >= stack + 16)
+		tt -= stack + 16;
+	else
+		st -= stack + 16;
+	tt -= LIB_NEEDS;
 	if (tt > st)
 	{
 		hunk_size = tt, hunk_mode = 1;
@@ -487,7 +494,8 @@ static void check_stack (void)
 
 	for (i = 0; i < STACK_GUARD / 4; i++)
 		if (p[i] != STACK_FILL4)
-			Sys_Error ("The game's stack is too small: GAME_STACK, tt.h");
+			Sys_Error ("The game's stack is too small: %s, tt.h",
+					tt_lean ? "LEAN_STACK" : "GAME_STACK");
 }
 
 /* on the game's stack: until Sys_Quit or Sys_Error */
@@ -509,39 +517,78 @@ static void game_main (void)
 	}
 }
 
-/* lean mode (tt.h): the hunk held at most 2.35 MB in a level of
- * tests/mem.txt, as E1M4 loaded (ttmem), and the cache wants about 1 MB
- * besides, in the hunk or the other RAM */
-#define LEAN_HUNK	(2560 * 1024L)
-#define LEAN_TOTAL	(3584 * 1024L)
+/* lean mode (tt.h): the hunk held at most 2.23 MB in a level of
+ * tests/mem.txt, as E1M4 loaded a model (ttmem), and LEAN_HUNK leaves
+ * 151 KB over that, as 2.5 MB left 159 KB over the 2.35 MB it held when
+ * each model was read whole. The cache wants about 1 MB besides, in the
+ * hunk or the other RAM. */
+#define LEAN_HUNK	(2432 * 1024L)
+#define LEAN_TOTAL	(3456 * 1024L)
 
-/* the MB, rounded up, that a need for at least need of have is short */
-static int short_mb (long need, long have)
+/* the K, rounded up, that a need for at least need of have is short */
+static long short_k (long need, long have)
 {
-	return need > have ? (int)((need - have + 0xFFFFF) >> 20) : 0;
+	return need > have ? (need - have + 1023) >> 10 : 0;
 }
 
-/* Too little memory for TTQuake: how much more, and whether the Quake
- * Accelerator would do instead */
-static void too_little (long hunk, long both, int accel)
+/* What lean (tt.h) is short of, into text, and 0 if nothing: the hunk's
+ * RAM for LEAN_HUNK, and for LEAN_TOTAL either RAM, as the cache takes
+ * what the other has too. hunk and both are the hunk, and the hunk and
+ * the arena, with lean's stack. */
+static int lean_short (char *text, long hunk, long both)
 {
-	int more = short_mb (MINIMUM_MEMORY, hunk);
-	int lean = short_mb (LEAN_HUNK, hunk);
+	const char *ram = hunk_mode ? "TT-RAM" : "ST-RAM";
+	long need = short_k (LEAN_HUNK, hunk);
+	long more = short_k (LEAN_TOTAL, both) - need;	/* beyond need */
 
-	if (lean < short_mb (LEAN_TOTAL, both))
-		lean = short_mb (LEAN_TOTAL, both);
-	if (accel)
-		printf ("TTQuake needs %d MB more memory to run with the Quake"
-				" Accelerator.\r\n", lean);
-	else if (!lean)
-		printf ("TTQuake needs %d MB more memory, or the Quake"
-				" Accelerator.\r\n", more);
+	if (more > 0 && !hunk_mode && !arena_size)
+		need += more, more = 0;		/* ST-RAM is all there is */
+	if (more <= 0)
+		sprintf (text, "%ldK more %s", need, ram);
+	else if (!need)
+		sprintf (text, "%ldK more TT-RAM or ST-RAM", more);
 	else
-		printf ("TTQuake needs %d MB more memory, or %d MB more and the"
-				" Quake Accelerator.\r\n", more, lean);
+		sprintf (text, "%ldK more %s and %ldK more TT-RAM or ST-RAM", need,
+				ram, more);
+	return need || more > 0;
+}
+
+/* Too little memory for TTQuake: how much more, of which RAM, and what
+ * the Quake Accelerator would need instead. lean_hunk and lean_both are
+ * the hunk, and the hunk and the arena, with lean's stack. */
+static void too_little (long hunk, long lean_hunk, long lean_both, int accel)
+{
+	char lean[80];
+
+	if (accel)
+	{
+		lean_short (lean, lean_hunk, lean_both);
+		printf ("TTQuake needs %s to run with the Quake Accelerator.\r\n",
+				lean);
+	}
+	else if (!lean_short (lean, lean_hunk, lean_both))
+		printf ("TTQuake needs %ldK more %s, or the Quake Accelerator.\r\n",
+				short_k (MINIMUM_MEMORY, hunk), hunk_mode ? "TT-RAM" :
+				"ST-RAM");
+	else
+		printf ("TTQuake needs %ldK more %s, or %s and the Quake"
+				" Accelerator.\r\n", short_k (MINIMUM_MEMORY, hunk),
+				hunk_mode ? "TT-RAM" : "ST-RAM", lean);
 	printf ("See neilrackett.com/atarist for more information.\r\n");
 	Cconin ();
 	exit (1);
+}
+
+/* the hunk's size with a stack of stack bytes: what plan_memory leaves,
+ * or -mem MB */
+static long hunk_for (long stack)
+{
+	int p = COM_CheckParm ("-mem");
+
+	plan_memory (stack);
+	if (p && p < com_argc - 1)
+		return (long)(Q_atof (com_argv[p + 1]) * 1024 * 1024);
+	return hunk_size;
 }
 
 int main (int argc, char **argv)
@@ -568,33 +615,32 @@ int main (int argc, char **argv)
 	 * screen: the first time, it gets a copy of the paks */
 	accel = SC_Start ();
 
-	/* the hunk: what TT-RAM (or ST-RAM) is left, less what MiNTLib's own
-	 * allocations need, or -mem MB */
-	game_stack = TT_AllocAny (GAME_STACK);
+	/* the hunk: what TT-RAM (or ST-RAM) is left, less the game's stack and
+	 * what MiNTLib's own allocations need, or -mem MB */
+	size = hunk_for (GAME_STACK);
+
+	/* too little for the TT to draw, or -lean: lean, if the Quake
+	 * Accelerator is there, with its smaller stack and so a larger hunk */
+	if (size < MINIMUM_MEMORY || COM_CheckParm ("-lean"))
+	{
+		long lean = hunk_for (LEAN_STACK);
+
+		if (accel && lean >= LEAN_HUNK && lean + arena_size >= LEAN_TOTAL)
+			tt_lean = 1, tt_stack_size = LEAN_STACK, size = lean;
+		else if (size < MINIMUM_MEMORY)
+			too_little (size, lean, lean + arena_size, accel);
+		else
+			hunk_for (GAME_STACK);	/* -lean, without the accelerator */
+	}
+
+	game_stack = TT_AllocAny (tt_stack_size);
 	if (!game_stack)
 	{
 		printf ("Couldn't allocate the stack.\r\n");
 		Cconin ();
 		exit (1);
 	}
-	memset (game_stack, STACK_FILL, GAME_STACK);
-	plan_memory ();
-	size = hunk_size;
-	{
-		int p = COM_CheckParm ("-mem");
-		if (p && p < com_argc - 1)
-			size = (long)(Q_atof (com_argv[p + 1]) * 1024 * 1024);
-	}
-
-	/* too little for the TT to draw, or -lean: lean, if the Quake
-	 * Accelerator is there */
-	if (size < MINIMUM_MEMORY || COM_CheckParm ("-lean"))
-	{
-		if (accel && size >= LEAN_HUNK && size + arena_size >= LEAN_TOTAL)
-			tt_lean = 1;
-		else if (size < MINIMUM_MEMORY)
-			too_little (size, size + arena_size, accel);
-	}
+	memset (game_stack, STACK_FILL, tt_stack_size);
 	base = alloc_mode (size, hunk_mode);
 	if (!base)
 	{
@@ -623,7 +669,7 @@ int main (int argc, char **argv)
 			" %08lx, program at %08lx%s\r\n", size / 1024, (long)base,
 			arena ? arena_size / 1024 : 0, (long)arena, (long)main,
 			tt_lean ? ", lean" : "");
-	tt_call_on_stack (game_main, game_stack + GAME_STACK);
+	tt_call_on_stack (game_main, game_stack + tt_stack_size);
 
 	TT_Restore ();
 	Setexc (0x102, (void *)old_term);

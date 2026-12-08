@@ -37,6 +37,7 @@ copies `PAK0.PAK` the first time.
    Quake Accelerator <version> ready
    GPLv3 (c)2026 Neil Rackett
 
+   Get TTQuake at neilrackett.com/atarist
    Run TTQUAKE.TOS from GEM Desktop
    ```
 
@@ -46,8 +47,8 @@ copies `PAK0.PAK` the first time.
    itself:
 
    ```
-   Quake Accelerator <version>: ID1/PAK0.PAK isn't on its SD card
-   Copying ID1/PAK0.PAK to its SD card (Esc to cancel): 42%
+   Quake Accelerator <version>: ID1/PAK0.PAK not on SD card
+   Copying ID1/PAK0.PAK to your SD card (Esc to cancel): 42%
    ```
 
    It copies it again if the TT's `PAK0.PAK` changes. TTQuake's console

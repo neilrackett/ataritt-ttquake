@@ -42,6 +42,15 @@ void *TT_AllocST (long size);
  * was 192 KB with id's warp buffer (63 KB) on it too, and the spans ran
  * over the end of the program's BSS. */
 #define GAME_STACK	(224 * 1024L)
+
+/* Lean (above), the TT never draws, and needs far less: the deepest the
+ * stack goes is a level's load, under id's 32 KB arrays of a line of a
+ * saved game (Host_Loadgame_f) or of the level's model and sound names
+ * (CL_ParseServerInfo), 53 KB at most in the tests. The rest is for what
+ * Hatari's GEMDOS drive doesn't run, a hard disk's driver, and the
+ * interrupts, as the game runs in supervisor mode. */
+#define LEAN_STACK	(80 * 1024L)
+extern long tt_stack_size;		/* GAME_STACK, or LEAN_STACK lean */
 long TT_StackUsed (void);		/* the most of it used yet */
 
 /* Called by Sys_Quit and Sys_Error, and by TOS's terminate vector if the

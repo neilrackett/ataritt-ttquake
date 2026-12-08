@@ -946,7 +946,7 @@ static void Cache_Mem_f (void)
 		Con_Printf ("ttmem: arena %i, cache %i in %i, free %i\n",
 			(int)(arena_end - arena_base), asum, an,
 			(int)(arena_end - arena_base) - asum);
-	Con_Printf ("ttmem: stack %li of %li\n", TT_StackUsed (), GAME_STACK);
+	Con_Printf ("ttmem: stack %li of %li\n", TT_StackUsed (), tt_stack_size);
 }
 #endif
 

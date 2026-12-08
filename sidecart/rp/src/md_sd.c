@@ -184,8 +184,8 @@ uint16_t md_sd_hello(const uint16_t *b, uint32_t words, uint16_t *ok,
     if (p->ok) {
       *ok |= (uint16_t)(1u << i);
     } else if (!err) {
-      snprintf(why, whysize, "%s %s its SD card", p->name,
-               e == MD_ERR_NO_PAK ? "isn't on" : "differs on");
+      snprintf(why, whysize, "%s %s SD card", p->name,
+               e == MD_ERR_NO_PAK ? "not on" : "differs on");
     }
     err |= e;
   }
