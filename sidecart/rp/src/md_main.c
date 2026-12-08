@@ -4,13 +4,15 @@
  *
  * File: md_main.c
  * Description: MD/Quake command handling, after the ROTT Accelerator's:
- *              the level pack and frames, published in the ROM4 status
- *              block. Platform-free, so EmuMD can run it; emul.c
- *              brings the Pico up and calls it.
+ *              the paks on the card, the level's pack and the frames,
+ *              published in the ROM4 status block. Platform-free, so EmuMD
+ *              can run it; emul.c brings the Pico up and calls it.
  *
  * Commands arrive decoded and acknowledged by the ROM3 interrupt
- * (md_proto.c); md_main_poll() takes them in order and does the work. A
- * frame comes in parts, which are gathered here; with the last, the
+ * (md_proto.c); md_main_poll() takes them in order and does the work.
+ * HELLO looks for the TT's paks on the card (md_sd.c), PAK_WRITE copies
+ * one there, and LEVEL, in parts gathered in the window, has the level's
+ * pack made (md_build.c). A frame comes in parts too; with the last, the
  * renderer draws the view into the window's chunky buffer, using the
  * frame buffer as its z buffer, and the view is converted into the frame
  * buffer for the TT, which has finished copying the frame before.
@@ -23,8 +25,11 @@
 
 #include "debug.h"
 #include "hardware/sync.h"
+#include "md_arena.h"
+#include "md_build.h"
 #include "md_pack.h"
 #include "md_proto.h"
+#include "md_sd.h"
 #include "md_video.h"
 #include "pico/stdlib.h"
 #include "quake/md_quake.h"
@@ -41,12 +46,17 @@ static volatile uint16_t *s_status;
 static uint16_t s_errors;
 static uint16_t s_frames;
 
-/* A frame's records, gathered from its parts. */
-static uint16_t s_frame[MD_FRAME_MAX_BYTES / 2];
+/* A frame's records, gathered from its parts: in the arena, as a level's
+ * pack forgets any frame. */
+static uint16_t s_frame[MD_FRAME_MAX_BYTES / 2] MD_ARENA(s_frame);
 static uint32_t s_frame_words;
 static uint16_t s_frame_seq;
 static unsigned s_frame_part;
 static uint16_t s_last_seq; /* the last frame drawn */
+
+/* A LEVEL's request, gathered from its parts at the window's start. */
+#define LEVEL_MAX_WORDS (4096 / 2)
+static uint32_t s_level_words;
 
 /* ------------------------------------------------------------------ */
 /* ROM4 helpers                                                         */
@@ -96,7 +106,6 @@ static void publish_counters(void) {
 
 static void publish_pack(uint16_t state) {
   status_set32(MD_ST_PACK_ID, md_pack_id());
-  status_set32(MD_ST_PACK_DONE, md_pack_done());
   __dmb();
   status_set(MD_ST_PACK_STATE, state);
 }
@@ -140,8 +149,9 @@ static bool use_pack(void) {
   return false;
 }
 
-static void cmd_hello(const uint16_t *w) {
-  char text[96];
+static void cmd_hello(const uint16_t *w, uint32_t n) {
+  char text[MD_RESULT_SIZE], why[96];
+  uint16_t ok = 0;
   if (md_get32(w) != MD_HELLO_MAGIC) {
     add_error(MD_ERR_BAD_CMD);
     return;
@@ -149,11 +159,18 @@ static void cmd_hello(const uint16_t *w) {
   /* A new session: the old errors are history. */
   s_errors = 0;
   status_set(MD_ST_ERRORS, 0);
-  status_set(MD_ST_CAPS, MD_CAP_PACK);
+  /* the TT's paks, on the card or not */
+  const uint16_t err = md_sd_hello(w + 6, n - 6, &ok, why, sizeof(why));
+  if (err) add_error(err);
+  status_set(MD_ST_PAKS_OK, ok);
+  status_set(MD_ST_CAPS,
+             (uint16_t)(MD_CAP_LEVEL | (md_sd_ok() ? MD_CAP_PAK_COPY : 0)));
   status_set(MD_ST_PACK_MAX_KB, (uint16_t)(md_pack_max() / 1024u));
   s_frame_part = 0;
+  s_level_words = 0;
   publish_pack(md_pack_id() ? MD_PACK_READY : MD_PACK_NONE);
-  snprintf(text, sizeof(text), MD_NAME " %s", RELEASE_VERSION);
+  snprintf(text, sizeof(text), MD_NAME " %s%s%s", RELEASE_VERSION,
+           why[0] ? ": " : "", why);
   write_result(text);
   s_frame_seq = 0;
   s_last_seq = 0;
@@ -161,59 +178,52 @@ static void cmd_hello(const uint16_t *w) {
   DPRINTF("HELLO: %s\n", text);
 }
 
-static void cmd_pack_begin(const uint16_t *w) {
-  uint16_t err = 0;
-  const uint32_t id = md_get32(w), size = md_get32(w + 2);
-  MDQ_SetPack(NULL);
-  publish_pack(MD_PACK_ERASING);
-  if (md_pack_begin(id, size, &err)) {
-    if (use_pack()) {
-      publish_pack(MD_PACK_READY);
-      DPRINTF("PACK %08lx: in flash already\n", (unsigned long)id);
-    }
-  } else if (err) {
-    add_error(err);
-    write_result(MD_NAME ": the pack is too large for the flash");
-    publish_pack(MD_PACK_ERROR);
-  } else {
-    publish_pack(MD_PACK_WRITING);
-  }
-  answer(w);
-}
-
-static void cmd_pack_data(const uint16_t *w, uint32_t n) {
-  /* the view's chunky buffer, free while a pack is written: no frame is
-   * drawn until it is done */
-  uint8_t *bytes = chunky();
-  const uint32_t offset = md_get32(w), len = md_get32(w + 4);
+static void cmd_pak_write(const uint16_t *w, uint32_t n) {
+  const uint32_t offset = md_get32(w), size = md_get32(w + 2),
+                 d5 = md_get32(w + 4);
+  const uint32_t len = d5 & 0xFFFFu;
   if (len > MD_CMD_MAX_BYTES || n < 6 + (len + 1u) / 2u) {
     add_error(MD_ERR_BAD_CMD);
     return;
   }
-  md_get_bytes(bytes, w + 6, len);
-  const uint16_t err = md_pack_data(offset, bytes, len);
-  if (err) {
-    add_error(err);
-    write_result(MD_NAME ": the pack came out of order");
-    publish_pack(MD_PACK_ERROR);
-    return;
-  }
-  publish_pack(MD_PACK_WRITING);
+  md_sd_copy(offset, size, d5 >> 16, w + 6, len);
 }
 
-static void cmd_pack_end(const uint16_t *w) {
-  const uint16_t err = md_pack_end(md_get32(w), md_get32(w + 2));
+static void cmd_level(const uint16_t *w, uint32_t n) {
+  uint16_t *req = (uint16_t *)md_main_window(NULL);
+  const uint32_t first = md_get32(w), total = md_get32(w + 2);
+  const uint32_t words = n - 6;
+  if (first == 0) s_level_words = 0;
+  /* a retry of a part already taken */
+  if (first < s_level_words && first + words <= s_level_words) return;
+  if (first != s_level_words || total > LEVEL_MAX_WORDS ||
+      words > total - first) {
+    add_error(MD_ERR_ORDER);
+    write_result(MD_NAME ": the level's request came out of order");
+    publish_pack(MD_PACK_ERROR);
+    s_level_words = 0;
+    return;
+  }
+  memcpy(req + first, w + 6, words * 2u);
+  s_level_words += words;
+  if (s_level_words < total) return;
+
+  /* All of it: the TT waits for the pack while it is made. */
+  status_set(MD_ST_PACK_STEP, MD_PS_LOOKING);
+  status_set(MD_ST_PACK_BAR, 0);
+  publish_pack(MD_PACK_MAKING);
+  answer(w);
+  s_frame_part = 0;
+  MDQ_SetPack(NULL); /* the arena is md_build.c's meanwhile */
+  const uint16_t err = md_build_level(req, total);
   if (err) {
     add_error(err);
-    write_result(err & MD_ERR_PACK_CRC ? MD_NAME ": the pack arrived damaged"
-                                       : MD_NAME ": the pack makes no sense");
+    MDQ_SetPack(NULL);
     publish_pack(MD_PACK_ERROR);
   } else if (use_pack()) {
     publish_pack(MD_PACK_READY);
-    DPRINTF("PACK %08lx: written, %lu bytes\n", (unsigned long)md_pack_id(),
-            (unsigned long)md_pack_done());
+    DPRINTF("LEVEL %08lx: ready\n", (unsigned long)md_pack_id());
   }
-  answer(w);
 }
 
 static void render(uint16_t seq) {
@@ -311,16 +321,13 @@ static void dispatch(const md_cmd_t *c) {
   }
   switch (c->command_id) {
     case MD_CMD_HELLO:
-      cmd_hello(w);
+      cmd_hello(w, n);
       break;
-    case MD_CMD_PACK_BEGIN:
-      cmd_pack_begin(w);
+    case MD_CMD_PAK_WRITE:
+      cmd_pak_write(w, n);
       break;
-    case MD_CMD_PACK_DATA:
-      cmd_pack_data(w, n);
-      break;
-    case MD_CMD_PACK_END:
-      cmd_pack_end(w);
+    case MD_CMD_LEVEL:
+      cmd_level(w, n);
       break;
     case MD_CMD_FRAME:
       cmd_frame(w, n);
@@ -333,9 +340,10 @@ static void dispatch(const md_cmd_t *c) {
 
 /* ------------------------------------------------------------------ */
 
-void md_main_init(uintptr_t rom_base) {
+void md_main_init(uintptr_t rom_base, bool sd_ok) {
   s_rom_base = rom_base;
   s_status = (volatile uint16_t *)(s_rom_base + MD_STATUS_OFFSET);
+  md_sd_init(sd_ok);
 
   status_set(MD_ST_MAGIC, MD_STATUS_MAGIC);
   status_set(MD_ST_PROTO, MD_PROTOCOL_VERSION);
@@ -354,6 +362,19 @@ void md_main_ready(void) {
   *(volatile uint16_t *)(s_rom_base + MD_READY_OFFSET) =
       (uint16_t)((MD_READY_MAGIC << 8) | MD_READY_MAGIC);
   DPRINTF("MD/Quake %s ready\n", RELEASE_VERSION);
+}
+
+void md_main_status(unsigned word, uint16_t value) {
+  status_set(word, value);
+}
+
+void md_main_error(uint16_t bits) { add_error(bits); }
+
+void md_main_result(const char *text) { write_result(text); }
+
+uint8_t *md_main_window(uint32_t *size) {
+  if (size) *size = MD_CHUNKY_END - MD_FRAME_OFFSET;
+  return (uint8_t *)(s_rom_base + MD_FRAME_OFFSET);
 }
 
 bool md_main_poll(void) {

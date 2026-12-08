@@ -13,11 +13,16 @@
  *
  * The TT runs Quake: the server, the client, the sound, the 2D. The
  * Multi-device draws the 3D view, as id's software renderer would, from
- * a pack of the level the TT built and wrote to the cartridge's flash,
- * and from what the TT sends each frame: the view, the entities with
- * each alias model's pose, the lights, and the particle effects. The
- * finished view goes to the window as TT low planes, each pixel of the
- * view two of the screen's across, for the TT to copy to its screen.
+ * a pack of the level in its flash, and from what the TT sends each
+ * frame: the view, the entities with each alias model's pose, the lights,
+ * and the particle effects. The finished view goes to the window as TT
+ * low planes, each pixel of the view two of the screen's across, for the
+ * TT to copy to its screen.
+ *
+ * The Multi-device makes each level's pack itself, from copies of the
+ * TT's PAK files on its microSD card (/quake/ID1/PAK0.PAK, and so on),
+ * which the TT sends it the first time (PAK_WRITE). It keeps each pack it
+ * makes on the card too (/quake/cache), so a level is made only once.
  *
  * Transport (as ROTT): ST -> MD by ROM3 reads ($FB0000 + word, framed by
  * sidecart_stubs.S and decoded in an interrupt into a queue); MD -> ST by
@@ -38,7 +43,7 @@
 #include <stdint.h>
 #endif
 
-#define MD_PROTOCOL_VERSION 2
+#define MD_PROTOCOL_VERSION 3
 
 /* ------------------------------------------------------------------ */
 /* ROM4 window ($FA0000), byte offsets                                  */
@@ -103,7 +108,6 @@
 #define MD_ST_FRAMES 12    /* frames drawn (low 16 bits)               */
 #define MD_ST_PACK_STATE 13 /* MD_PACK_*                               */
 #define MD_ST_PACK_ID 14   /* 2 words: the pack in flash, or 0         */
-#define MD_ST_PACK_DONE 16 /* 2 words: bytes of it written so far      */
 #define MD_ST_PACK_MAX_KB 18 /* the flash a pack may have, KB          */
 #define MD_ST_RENDER_US 20 /* the last frame: drawing it, us           */
 #define MD_ST_C2P_US 21    /* the last frame: its planes, us           */
@@ -116,26 +120,50 @@
 #define MD_ST_WORLD_US 28  /* the world (edges and spans), us          */
 #define MD_ST_MODELS_US 29 /* entities and particles, us               */
 #define MD_ST_OVERFLOWS 30 /* MD_OVF_* this frame                      */
-#define MD_ST_ANSWER 32    /* the ask word of the last HELLO, PACK_BEGIN
-                              or PACK_END run, once it has run          */
+#define MD_ST_ANSWER 32    /* the ask word of the last HELLO or LEVEL
+                              run, once it has run                      */
+#define MD_ST_PACK_STEP 33 /* MAKING: what it is doing (MD_PS_*)       */
+#define MD_ST_PACK_BAR 34  /* MAKING: how far, of 256                  */
+#define MD_ST_PAKS_OK 35   /* bit n: HELLO's pak n is on the card      */
+#define MD_ST_COPY_STATE 36 /* PAK_WRITE: MD_CS_*                       */
+#define MD_ST_COPY_DONE 37 /* 2 words: its bytes on the card so far    */
 
 #define MD_STATUS_MAGIC 0x4D51 /* 'MQ' */
 
-#define MD_CAP_PACK 0x0001 /* takes PACK_* */
+#define MD_CAP_LEVEL 0x0002    /* takes LEVEL: makes packs from the paks */
+#define MD_CAP_PAK_COPY 0x0004 /* takes PAK_WRITE: it has an SD card     */
 
 #define MD_PACK_NONE 0      /* no pack, or not one it can use          */
-#define MD_PACK_ERASING 1   /* PACK_BEGIN: flash being erased          */
-#define MD_PACK_WRITING 2   /* taking PACK_DATA                        */
+#define MD_PACK_MAKING 1    /* LEVEL: making it (MD_ST_PACK_STEP)      */
 #define MD_PACK_READY 3     /* the pack MD_ST_PACK_ID is in use        */
 #define MD_PACK_ERROR 4     /* see MD_ST_ERRORS and the result text    */
 
+/* MD_ST_PACK_STEP, while MAKING */
+#define MD_PS_LOOKING 0 /* for a pack made before: in flash, on the card */
+#define MD_PS_READING 1 /* reading the level's files                   */
+#define MD_PS_ERASING 2 /* making room in the flash                    */
+#define MD_PS_PACKING 3 /* making the pack, into the flash             */
+#define MD_PS_LOADING 4 /* a pack made before, from the card           */
+#define MD_PS_SAVING 5  /* the pack to the card, for next time         */
+
+/* MD_ST_COPY_STATE */
+#define MD_CS_IDLE 0
+#define MD_CS_COPYING 1
+#define MD_CS_DONE 2  /* in place under HELLO's name: send HELLO again */
+#define MD_CS_ERROR 3 /* stopped: why is in the result text           */
+
 #define MD_ERR_BAD_CMD 0x0001  /* unknown command or bad record        */
-#define MD_ERR_PACK_SIZE 0x0002 /* the pack is larger than the flash   */
-#define MD_ERR_PACK_ORDER 0x0004 /* PACK_DATA out of order             */
-#define MD_ERR_PACK_CRC 0x0008 /* the pack arrived damaged             */
+#define MD_ERR_PACK_SIZE 0x0002 /* the level is larger than the flash  */
+#define MD_ERR_ORDER 0x0004    /* LEVEL or PAK_WRITE out of order      */
+#define MD_ERR_PACK_CRC 0x0008 /* the pack didn't go into flash whole  */
 #define MD_ERR_PACK_BAD 0x0010 /* the pack's contents make no sense    */
 #define MD_ERR_NO_PACK 0x0020  /* FRAME without the pack it names      */
 #define MD_ERR_FRAME 0x0040    /* a FRAME's parts out of order         */
+#define MD_ERR_NO_SD 0x0080    /* no SD card                           */
+#define MD_ERR_NO_PAK 0x0100   /* a pak HELLO names isn't on the card  */
+#define MD_ERR_PAK_DIFF 0x0200 /* or is, but not the same as the TT's  */
+#define MD_ERR_LEVEL 0x0400    /* it couldn't make the level: why is in
+                                  the result text                       */
 
 /* Something the MD ran out of and did without, this frame. */
 #define MD_OVF_EDGES 0x0001
@@ -158,32 +186,33 @@
  * it reads is the answer, not what was there before. */
 
 /* HELLO (write). d3 = MD_HELLO_MAGIC, d4 = MD_PROTOCOL_VERSION, d5 = ask.
- * Buffer: none needed (one word). Fills the status block and puts the
- * firmware's name and version in the result. */
+ * Buffer: the TT's paks (MD_HELLO_*). Fills the status block, looks for
+ * each pak on the card, and puts the firmware's name and version in the
+ * result, or what the card lacks. */
 #define MD_CMD_HELLO 0x0040
 #define MD_HELLO_MAGIC 0x5155414BUL /* 'QUAK' */
 
-/* PACK_BEGIN (write). d3 = pack id, d4 = its bytes, d5 = ask. If the
- * flash holds that pack, finished, MD_ST_PACK_STATE goes READY at once.
- * Otherwise the MD erases enough flash (ERASING), then takes PACK_DATA
- * (WRITING). The same PACK_BEGIN again, before any
- * PACK_DATA, changes nothing (a retry whose first try got through). */
-#define MD_CMD_PACK_BEGIN 0x0042
+/* PAK_WRITE (write, MD_CAP_PAK_COPY). d3 = offset, d4 = the pak's size,
+ * d5 = (pak << 16) | bytes in this chunk (at most MD_CMD_MAX_BYTES).
+ * Buffer: those bytes of HELLO's pak number pak, in order; offset 0 starts
+ * a copy. The MD writes them to a file of its own and, after the last,
+ * checks it against what HELLO said of the pak and puts it in place under
+ * the pak's name, replacing what was there; MD_ST_COPY_* say how far it
+ * has got. Writing to the card takes longer than sending a chunk, so the
+ * TT sends one only while MD_ST_COPY_DONE is at most MD_COPY_AHEAD chunks
+ * behind it, which keeps the command queue from filling. */
+#define MD_CMD_PAK_WRITE 0x0047
+#define MD_COPY_AHEAD 2
 
-/* PACK_DATA (write). d3 = the bytes' offset in the pack, d4 = pack id,
- * d5 = how many (at most MD_CMD_MAX_BYTES, even). Buffer: those bytes, in
- * order: offset is always MD_ST_PACK_DONE, or bytes already taken, which
- * are left as they are (a retry). The TT sends the next only once
- * MD_ST_PACK_DONE has passed these, so no command arrives while the MD
- * writes flash with its interrupts off. */
-#define MD_CMD_PACK_DATA 0x0043
-
-/* PACK_END (write). d3 = pack id, d4 = md_sum_value() of the whole pack,
- * d5 = ask.
- * The MD checks it and, if right, writes the pack's header (held back
- * until now, so a pack half written is never taken for a whole one) and
- * goes READY; else ERROR. */
-#define MD_CMD_PACK_END 0x0044
+/* LEVEL (write). d3 = this part's first word of the request, d4 = the
+ * request's words, d5 = ask, on the part that ends it. Buffer: the request
+ * (MD_LV_*), cut into parts of at most MD_CMD_MAX_BYTES, sent in order.
+ * With the last part the MD answers, then makes the level's pack (MAKING,
+ * with MD_ST_PACK_STEP and MD_ST_PACK_BAR) unless its flash holds it
+ * already. It goes READY with the pack in MD_ST_PACK_ID and a line for the
+ * TT's console in the result ("991 KB, light in 4 bits, made"), or ERROR,
+ * with why in the result. */
+#define MD_CMD_LEVEL 0x0048
 
 /* FRAME (write). d3 = frame seq (1-65535), d4 = (part << 8) | parts,
  * d5 = pack id. A frame's records (MD_REC_*), cut into parts of at most
@@ -192,6 +221,48 @@
 #define MD_CMD_FRAME 0x0046
 #define MD_FRAME_MAX_BYTES (12 * 1024) /* all of a frame's parts */
 #define MD_MAX_ENTS 127                /* MD_REC_ENT records a frame   */
+
+/* ------------------------------------------------------------------ */
+/* HELLO's buffer: the paks                                             */
+/* ------------------------------------------------------------------ */
+/* The paks of the TT's ID1, as COM_AddGameDirectory finds them: PAK0.PAK,
+ * and PAK1.PAK with the registered game. The card keeps them as
+ * /quake/<name>. */
+#define MD_MAX_PAKS 4
+#define MD_HELLO_NUMPAKS 0
+#define MD_HELLO_PAKS 1 /* MD_HELLO_NUMPAKS of these:                  */
+#define MD_HP_FILES 0   /* files in it                                 */
+#define MD_HP_SIZE 1    /* 2 words: its bytes                          */
+#define MD_HP_DIROFS 3  /* 2 words: its directory's offset             */
+#define MD_HP_DIRSUM 5  /* 2 words: md_sum_value of its directory      */
+#define MD_HP_NAME 7    /* "ID1/PAK0.PAK", bytes, 0-terminated         */
+#define MD_HP_NAME_WORDS 8
+#define MD_HP_WORDS (MD_HP_NAME + MD_HP_NAME_WORDS)
+#define MD_HELLO_WORDS (MD_HELLO_PAKS + MD_MAX_PAKS * MD_HP_WORDS)
+
+/* ------------------------------------------------------------------ */
+/* LEVEL's request                                                      */
+/* ------------------------------------------------------------------ */
+/* What goes in the level's pack, and where each file is in the paks: the
+ * models of the TT's list (cl.model_precache, and a few the TT loads
+ * itself), and the BSP files, the world first, then the b_*.bsp of the
+ * boxes. A file is a pak (in HELLO's list) and the file's place in it. */
+#define MD_LV_NUMMODELS 0 /* the models table's entries, [0] unused     */
+#define MD_LV_NUMBSPS 1   /* the BSP files                               */
+#define MD_LV_COLORMAP 2  /* a file: gfx/colormap.lmp                     */
+#define MD_LV_FILES (MD_LV_COLORMAP + MD_LF_WORDS) /* the BSPs' files, then
+                                                      the models          */
+#define MD_LF_PAK 0       /* the pak, in HELLO's list                    */
+#define MD_LF_POS 1       /* 2 words: the file's offset in it            */
+#define MD_LF_LEN 3       /* 2 words: its bytes                          */
+#define MD_LF_WORDS 5
+#define MD_LM_TYPE 0      /* a model: MD_MOD_*                           */
+#define MD_LM_SUB 1       /* brush: its submodel                         */
+#define MD_LM_FILE 2      /* alias and sprite: its file; brush: the BSP's
+                             number in MD_LF_POS                          */
+#define MD_LM_WORDS (MD_LM_FILE + MD_LF_WORDS)
+#define MD_LEVEL_WORDS(numbsps, nummodels)                             \
+  (MD_LV_FILES + (numbsps) * MD_LF_WORDS + (nummodels) * MD_LM_WORDS)
 
 /* ------------------------------------------------------------------ */
 /* A frame's records                                                    */
@@ -259,7 +330,7 @@
 /* Particle effects, as the client asked for them since the last frame.
  * Each event: a word of its type, a word of its length in words, then
  * those words: org, a vector (6 words, 3 floats), and for some types
- * more (MD_PEA_*). The MD clears its particles with each PACK_BEGIN. */
+ * more (MD_PEA_*). The MD clears its particles with each LEVEL. */
 #define MD_REC_PARTS 0x06
 #define MD_PE_EXPLOSION 1  /* org                        R_ParticleExplosion */
 #define MD_PE_BLOB 2       /* org                        R_BlobExplosion     */
@@ -285,13 +356,13 @@
 /* ------------------------------------------------------------------ */
 /* The level pack                                                       */
 /* ------------------------------------------------------------------ */
-/* Built by TTQuake from the models it has loaded, written to the MD's
- * flash and read there in place. Little-endian; every offset is in bytes
- * from the pack's start and a multiple of 4. The header is the first
+/* Made by the MD from LEVEL's request and the paks on its card, written
+ * to its flash and read there in place. Little-endian; every offset is in
+ * bytes from the pack's start and a multiple of 4. The header is the first
  * MD_PACK_HEADER_BYTES. */
 
 #define MD_PACK_MAGIC 0x31504B51UL /* "QKP1" */
-#define MD_PACK_VERSION 2
+#define MD_PACK_VERSION 3
 #define MD_PACK_HEADER_BYTES 256
 
 #define MD_MAX_MODELS 256 /* MAX_MODELS */
@@ -313,12 +384,17 @@ typedef struct {
   uint32_t bsps;       /* offset: md_pbsp_t[numbsps]                   */
   uint32_t numsurfaces; /* all the bsps' faces together               */
   uint32_t flags;      /* MD_PKF_*                                     */
-  uint32_t colormap;   /* offset: gfx/colormap.lmp, 64 x 256 bytes and
-                          the count of colours that are always bright  */
-  uint32_t reserved[53];
+  uint32_t colormap;   /* offset: gfx/colormap.lmp's 64 x 256 bytes   */
+  uint32_t check;      /* a second hash of what it was made from, as the
+                          id is the first                              */
+  uint32_t sum;        /* md_sum_value of its bytes after the header   */
+  uint32_t drops;      /* textures without mip 1: (of how many << 16) |
+                          how many                                     */
+  uint32_t reserved[50];
 } md_pack_header_t;
 
-#define MD_PKF_LIGHT4 0x0001 /* light in 4 bits a sample (MD_LIGHT4)   */
+#define MD_PKF_LIGHT4 0x0001  /* light in 4 bits a sample (MD_LIGHT4)  */
+#define MD_PKF_QUARTER 0x0002 /* the skins at a quarter size, not half */
 
 /* Models: one for each of cl.model_precache, [0] unused. */
 #define MD_MOD_NONE 0
@@ -511,9 +587,9 @@ static inline void md_get_bytes(uint8_t *dst, const uint16_t *src,
   if (i < n) dst[i] = (uint8_t)(src[i >> 1] >> 8);
 }
 
-/* PACK_END's check: Fletcher's sums over the pack as little-endian 16-bit
- * words (n even), cheap enough for a 68030 to make as it sends. Start
- * both at 0; md_sum_value() gives the word PACK_END carries. */
+/* Fletcher's sums over bytes as little-endian 16-bit words (n even):
+ * a pak's directory, and a pack's bytes. Start both at 0; md_sum_value()
+ * gives the word. */
 typedef struct {
   uint32_t a, b;
 } md_sum_t;

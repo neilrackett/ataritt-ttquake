@@ -33,7 +33,7 @@ bool pk_light4;
 const byte *vid_colormap;
 
 refdef_t r_refdef;
-entity_t r_ents[MAX_ENTS];
+entity_t r_ents[MAX_ENTS] MD_ARENA(r_ents);
 int r_numents;
 dlight_t r_dlights[MD_MAX_DLIGHTS];
 int r_numdlights;
@@ -56,7 +56,7 @@ mdq_stats_t *r_stats;
 /* The level's marks and keys, carved from one block when the pack is
  * set. */
 #define LEVEL_BYTES (8 * 1024)
-static uint32_t s_level[LEVEL_BYTES / 4];
+static uint32_t s_level[LEVEL_BYTES / 4] MD_ARENA(s_level);
 uint8_t *r_nodevis, *r_leafvis, *r_surfvis;
 uint16_t *r_leafkeys;
 static int s_nodebytes, s_leafbytes, s_surfbytes;

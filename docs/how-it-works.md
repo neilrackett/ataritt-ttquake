@@ -40,8 +40,8 @@ rewritten does one or more of these:
 | `src/snd_mix_tt.S` | the sound mixer's inner loops |
 | `src/world_tt.S` | a clip hull's contents at a point, for the game's physics |
 | `src/tt.h` | what the TT's drivers share |
-| `src/sc_tt.c` | a SidecarT drawing the 3D view: finding it, each frame's records, the copy |
-| `src/sc_pack_tt.c` | a level's pack for the SidecarT |
+| `src/sc_tt.c` | a SidecarT drawing the 3D view: finding it and copying the paks to it, each level, each frame's records, the copy |
+| `src/sc_pack_tt.c` | what a level's pack for the SidecarT holds, and where its files are |
 | `src/sc_cart_tt.S` | the SidecarT's commands, and copying its view to the screen |
 | `sidecart/` | the SidecarT's firmware (its [README](../sidecart/README.md)) |
 | `lib/xpad/` | [Xpad](https://github.com/neilrackett/atarist-xpad), a submodule: `xpad.c` finds and reads a gamepad provider's block |
@@ -290,9 +290,8 @@ before anything else, and if it answers, TTQuake runs lean (`tt_lean`,
   flash, the game stops with a message: the TT has nothing to draw with.
 
 A level then takes 1.5 to 1.9 MB of the hunk's low end. The most the
-hunk holds is while a level's pack is made, at its top: 2.45 MB, for
-E1M4 (`ttmem`). So lean needs a hunk of 2.5 MB, and 3.5 MB with the
-cache. With 2 MB of ST-RAM and 4 MB of TT-RAM, the hunk is 2.6 MB of
+hunk holds is while a level loads: 2.35 MB, for E1M4 (`ttmem`). So lean
+needs a hunk of 2.5 MB, and 3.5 MB with the cache. With 2 MB of ST-RAM and 4 MB of TT-RAM, the hunk is 2.6 MB of
 TT-RAM and the cache has 1.4 MB of ST-RAM besides, and every level
 loads. With less, TTQuake says how many MB more it needs, with the
 accelerator and without, and stops.
@@ -304,19 +303,23 @@ cartridge's RP2040 draws the 3D view, and the TT does the rest. The
 firmware and how it works are in [sidecart/README.md](../sidecart/README.md).
 On the TT:
 
-- `SC_Init` (from `R_Init`) looks for the cartridge, and says HELLO.
-- `SC_NewMap` (from `R_NewMap`) makes the level's pack and sends it, if
-  the cartridge doesn't have it already (`sc_pack_tt.c`). It makes it
-  from the level's files, so that it is the same whether the TT keeps
-  what drawing needs or not (lean, above): `Pk_Read` reads each BSP's
-  faces, vertices, edges and marks, and makes the faces as
-  `Mod_LoadFaces` does, compactly, at the top of the hunk, and each pass
-  reads the light, the textures' pixels and the skins through an 8 KB
-  window. It is all freed once the pack is made. As that takes a while,
-  with nothing else on the screen moving, a box under the loading plaque
-  says which step it is on, and a bar how far it has got (`VID_TT_Box`,
-  drawn straight onto the page on screen, twice a second: ten times a
-  second made the pack a tenth slower).
+- `SC_Start` (from `main`, before the game takes the screen) looks for
+  the cartridge. If it is there, it finds the paks as
+  `COM_AddGameDirectory` will, and HELLO gives the cartridge each one's
+  size, directory and the directory's sum. A pak that isn't on its card,
+  or differs, is copied there then, 2 KB a command, with the percentage
+  on TOS's screen (as the ROTT Accelerator copies its WAD). It runs in
+  user mode, as TOS's calls do, and touches the cartridge through
+  `Supexec`. `SC_Init` (from `R_Init`) says what it found.
+- `SC_NewMap` (from `R_NewMap`) sends the level's request: the models
+  the client has loaded, and where each one's file is in the paks
+  (`sc_pack_tt.c`, `COM_FilePlace`). The cartridge makes the level's
+  pack from its copies, takes it from its card, or has it in its flash
+  already (see its [README](../sidecart/README.md#each-level)). As that
+  can take a while, with nothing else on the screen moving, a box under
+  the loading plaque says which step it is on, and a bar how far it has
+  got (`VID_TT_Box`, drawn straight onto the page on screen, twice a
+  second).
 - `SC_RenderView` takes the place of `R_RenderView`: it makes the frame's
   records, and the TT draws nothing.
 - `VID_Update` copies the frame the cartridge drew while the TT ran the
@@ -326,8 +329,8 @@ On the TT:
   its RP2040 makes and moves the particles.
 
 If it stops answering, the TT draws the view from then on. If a level
-won't fit in its flash, the TT draws that level. Lean, the game stops
-instead.
+won't fit in its flash, or one of its files is found outside the paks,
+the TT draws that level. Lean, the game stops instead.
 
 ## The keyboard, mouse and joystick
 

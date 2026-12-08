@@ -4,13 +4,20 @@
  */
 
 /*
- * TTQuake with a SidecarT (sc_tt.h): finding the cartridge, the frame's
- * records, and VID_Update's side of each frame. The transport and its
- * lessons are atarist-rott's (rott/sidecart_md.c): commands retried with
- * a fresh token, waits of about a quarter of a second, the data cache off
- * while the cartridge is read, and the TT's own renderer, with the reason
- * on screen, once the cartridge stops answering.
+ * TTQuake with a SidecarT (sc_tt.h): finding the cartridge and giving it
+ * the TT's paks, each level's pack, the frame's records, and VID_Update's
+ * side of each frame. The transport and its lessons are atarist-rott's
+ * (rott/sidecart_md.c): commands retried with a fresh token, waits of
+ * about a quarter of a second, the data cache off while the cartridge is
+ * read, and the TT's own renderer, with the reason on screen, once the
+ * cartridge stops answering.
  */
+
+#include <mint/osbind.h>
+#undef K_ALT
+#undef K_CTRL
+#undef K_LSHIFT
+#undef K_RSHIFT
 
 #include "quakedef.h"
 #include "r_local.h"
@@ -40,13 +47,14 @@ unsigned long	sc_token_salt;
 #define STATUS		((volatile unsigned short *)(MD_ROM4_BASE + MD_STATUS_OFFSET))
 #define ROM4B(off)	(*(volatile unsigned char *)(MD_ROM4_BASE + (off)))
 
-static qboolean	sc_present;		// it answered HELLO
+static qboolean	sc_present;		// it has the TT's paks: it can draw
 static qboolean	sc_ready;		// this level's pack is in its flash
 static qboolean	sc_failed;		// it stopped answering: the TT draws
 static unsigned long	sc_packid;
 static unsigned short	sc_ask;
 
-// this frame's records, made by SC_RenderView, sent by SC_SendFrame
+// this frame's records, made by SC_RenderView, sent by SC_SendFrame; at a
+// level's start, LEVEL's request
 static unsigned short	rec[MD_FRAME_MAX_BYTES / 2];
 static int		recn;
 static int		rec_ents;		// MD_REC_ENT records
@@ -100,6 +108,7 @@ void SC_BusEnd (void)
 	sc_cacr_put (bus_cacr | CACR_CD);
 }
 
+/* the 200 Hz clock: in supervisor mode only */
 static unsigned long SC_Ticks (void)
 {
 	return TT_HZ200;
@@ -139,19 +148,26 @@ static unsigned long SC_Status32 (int word)
 	return ((unsigned long)hi << 16) | lo;
 }
 
-/* a command the TT waits on: sent with an ask word, then the wait until
- * the cartridge has run it (MD_ST_ANSWER); 0, or -1 */
-static int SC_Ask (long cmd, long d3, long d4, int seconds)
+/* a command the TT waits on, with bytes of buf (none if NULL): sent with
+ * an ask word, then the wait until the cartridge has run it
+ * (MD_ST_ANSWER); 0, or -1 */
+static int SC_Ask (long cmd, const void *buf, int bytes, long d3, long d4,
+		int seconds)
 {
 	static unsigned short	zero;
 	unsigned long	t;
 	int		rc;
 
+	if (!buf)
+	{
+		buf = &zero;
+		bytes = 2;
+	}
 	if (!sc_ask)
 		sc_ask = (unsigned short)(SC_Ticks () * 2654435761UL >> 16) | 1;
 	sc_ask += 2;
 	SC_BusBegin ();
-	rc = SC_Command (cmd, &zero, 2, d3, d4, sc_ask);
+	rc = SC_Command (cmd, buf, bytes, d3, d4, sc_ask);
 	if (!rc)
 	{
 		t = SC_Ticks ();
@@ -208,8 +224,371 @@ qboolean SC_Active (void)
 
 STARTING
 
+The cartridge makes each level's pack from its own copies of the TT's
+paks, on its SD card. At the start, before the game takes the screen,
+the TT finds its paks as COM_AddGameDirectory will, and HELLO lists them.
+A pak the card hasn't, or has another of, is copied there then, as the
+ROTT Accelerator copies its WAD: a chunk at a time, the percentage on
+TOS's screen, Esc to cancel. This runs in user mode, as TOS's own calls
+are made, and each touch of the cartridge through Supexec.
+
 ==============================================================================
 */
+
+#define COPYBUF		16384	// the TT's reads, while it starts
+
+static int		sc_probed;		// 1 it can draw, -1 it can't, 0 not asked
+static char		sc_said[MD_RESULT_SIZE + 64];	// for SC_Init to say
+
+// the paks, and HELLO's buffer
+static unsigned short	hello[MD_HELLO_WORDS];
+static char		pakpath[MD_MAX_PAKS][MAX_OSPATH];
+static long		paksize[MD_MAX_PAKS];
+static int		numpaks;
+
+// HELLO's answer, for user mode
+static int		hello_rc;		// 1 answered, 0 no cartridge, -1 no answer
+static unsigned short	hello_proto, hello_caps, hello_paksok;
+static char		hello_text[MD_RESULT_SIZE];
+
+static long LittleLong4 (const byte *p)
+{
+	return p[0] | (p[1] << 8) | (p[2] << 16) | ((long)p[3] << 24);
+}
+
+/* the paks of id1, as COM_InitFilesystem and COM_AddGameDirectory will
+ * find them, into HELLO's buffer: each one's files, size and directory,
+ * and the directory's sum, read through buf */
+static void SC_FindPaks (byte *buf, int bufsize)
+{
+	char	basedir[MAX_OSPATH];
+	byte	header[12];
+	md_sum_t	s;
+	unsigned short	*w;
+	long	len, dirofs, dirlen, at, n;
+	int		i, h;
+
+	i = COM_CheckParm ("-basedir");
+	strncpy (basedir, i && i < com_argc - 1 ? com_argv[i + 1] : ".",
+			sizeof (basedir));
+	basedir[sizeof (basedir) - 16] = 0;		// room for the pak's name
+	i = strlen (basedir);
+	if (i > 0 && (basedir[i - 1] == '\\' || basedir[i - 1] == '/'))
+		basedir[i - 1] = 0;
+
+	memset (hello, 0, sizeof (hello));
+	for (numpaks = 0; numpaks < MD_MAX_PAKS; numpaks++)
+	{
+		i = numpaks;
+		sprintf (pakpath[i], "%s/"GAMENAME"/pak%i.pak", basedir, i);
+		len = Sys_FileOpenRead (pakpath[i], &h);
+		if (len < 0)
+			break;
+		dirofs = dirlen = -1;
+		if (Sys_FileRead (h, header, 12) == 12 && !memcmp (header, "PACK", 4))
+		{
+			dirofs = LittleLong4 (header + 4);
+			dirlen = LittleLong4 (header + 8);
+		}
+		if (dirofs < 12 || dirlen < 0 || dirlen % 64 || dirofs + dirlen > len)
+		{
+			Sys_FileClose (h);
+			break;
+		}
+		s.a = s.b = 0;
+		Sys_FileSeek (h, dirofs);
+		for (at = 0; at < dirlen; at += n)
+		{
+			n = dirlen - at < bufsize ? dirlen - at : bufsize;
+			if (Sys_FileRead (h, buf, n) != n)
+				break;
+			md_sum (&s, buf, n);
+		}
+		Sys_FileClose (h);
+		if (at < dirlen)
+			break;
+		w = hello + MD_HELLO_PAKS + i * MD_HP_WORDS;
+		w[MD_HP_FILES] = dirlen / 64;
+		md_put32 (w + MD_HP_SIZE, len);
+		md_put32 (w + MD_HP_DIROFS, dirofs);
+		md_put32 (w + MD_HP_DIRSUM, md_sum_value (&s));
+		// the card's name, as the 68030 stores bytes: high first
+		sprintf ((char *)(w + MD_HP_NAME), "ID1/PAK%i.PAK", i);
+		paksize[i] = len;
+	}
+	hello[MD_HELLO_NUMPAKS] = numpaks;
+}
+
+/* a pak's place in HELLO's list, from COM_FilePlace's path, or -1 */
+int SC_PakIndex (const char *path)
+{
+	int		i;
+
+	for (i = 0; i < numpaks; i++)
+		if (!Q_strcasecmp ((char *)path, pakpath[i]))
+			return i;
+	return -1;
+}
+
+/* in supervisor mode (Supexec): is the Quake Accelerator there? */
+static long SC_There (void)
+{
+	long	there;
+
+	SC_BusBegin ();
+	there = ROM4B (MD_READY_OFFSET) == MD_READY_MAGIC &&
+			STATUS[MD_ST_MAGIC] == MD_STATUS_MAGIC;
+	SC_BusEnd ();
+	return there;
+}
+
+/* in supervisor mode: what it says to HELLO */
+static long SC_Hello (void)
+{
+	static qboolean	settled;
+
+	hello_rc = 0;
+	hello_text[0] = 0;
+	if (!SC_There ())
+		return 0;
+	SC_BusBegin ();
+	if (!settled)
+	{
+		SC_Settle ();
+		settled = true;
+	}
+	hello_proto = STATUS[MD_ST_PROTO];
+	if (hello_proto == MD_PROTOCOL_VERSION)
+	{
+		// the card is looked at for each pak before the answer
+		sc_timeout = TIMEOUT_DETECT;
+		hello_rc = SC_Ask (MD_CMD_HELLO, hello, sizeof (hello),
+				MD_HELLO_MAGIC, MD_PROTOCOL_VERSION, 10) ? -1 : 1;
+		sc_timeout = TIMEOUT_NORMAL;
+		hello_caps = STATUS[MD_ST_CAPS];
+		hello_paksok = STATUS[MD_ST_PAKS_OK];
+	}
+	else
+		hello_rc = 1;
+	SC_Result (hello_text, sizeof (hello_text));
+	SC_BusEnd ();
+	return 0;
+}
+
+/* in supervisor mode: the result text */
+static long SC_HelloText (void)
+{
+	SC_Result (hello_text, sizeof (hello_text));
+	return 0;
+}
+
+// PAK_WRITE's chunk, for SC_CopyChunk
+static const byte	*cp_buf;
+static long		cp_at, cp_len, cp_size;
+static int		cp_pak;
+static unsigned short	cp_state;
+static unsigned long	cp_now;
+
+#define CP_STOPPED	1		// the copy stopped: the result says why
+#define CP_SILENT	2		// the cartridge stopped answering
+
+/* In supervisor mode: waits until the card has the pak to MD_COPY_AHEAD
+ * chunks before cp_at, then sends cp_len bytes of it at cp_at; with
+ * cp_len 0, waits for the end of the copy. 0, or CP_*. Making room on
+ * the card may first take a while, so a wait gives up only after 30
+ * seconds with nothing written. */
+static long SC_CopyChunk (void)
+{
+	unsigned long	done, last = 0, t;
+	long	need, rc = 0;
+
+	need = cp_len ? cp_at - MD_COPY_AHEAD * MD_CMD_MAX_BYTES : cp_size + 1;
+	SC_BusBegin ();
+	t = SC_Ticks ();
+	for (;;)
+	{
+		cp_state = STATUS[MD_ST_COPY_STATE];
+		done = SC_Status32 (MD_ST_COPY_DONE);
+		if (cp_state == MD_CS_ERROR)
+		{
+			rc = CP_STOPPED;
+			break;
+		}
+		if (cp_state == MD_CS_DONE || (long)done >= need)
+			break;
+		if (done != last)
+		{
+			last = done;
+			t = SC_Ticks ();
+		}
+		else if (SC_Ticks () - t > 30 * 200)
+		{
+			rc = CP_SILENT;
+			break;
+		}
+	}
+	if (!rc && cp_len && SC_Command (MD_CMD_PAK_WRITE, cp_buf, cp_len, cp_at,
+			cp_size, ((long)cp_pak << 16) | cp_len))
+		rc = CP_SILENT;
+	cp_now = SC_Ticks ();
+	SC_BusEnd ();
+	return rc;
+}
+
+/* Pak i to the card, the percentage on the screen: true once it is there,
+ * under its name */
+static qboolean SC_CopyPak (int i, byte *buf)
+{
+	const char	*name = (const char *)(hello + MD_HELLO_PAKS +
+			i * MD_HP_WORDS + MD_HP_NAME);
+	unsigned long	t0 = 0;
+	long	offset, got, k, rc = 0;
+	int		h, percent, shown = -1;
+
+	if (Sys_FileOpenRead (pakpath[i], &h) < 0)
+	{
+		printf ("Can't open %s\r\n", pakpath[i]);
+		return false;
+	}
+	while (Cconis ())	// keys pressed while it started
+		Cnecin ();
+	cp_pak = i;
+	cp_size = paksize[i];
+	for (offset = 0; offset < cp_size && !rc; offset += got)
+	{
+		got = cp_size - offset < COPYBUF ? cp_size - offset : COPYBUF;
+		if (Sys_FileRead (h, buf, got) != got)
+		{
+			printf ("\r\nCan't read %s\r\n", pakpath[i]);
+			Sys_FileClose (h);
+			return false;
+		}
+		for (k = 0; k < got && !rc; k += MD_CMD_MAX_BYTES)
+		{
+			cp_buf = buf + k;
+			cp_at = offset + k;
+			cp_len = got - k < MD_CMD_MAX_BYTES ? got - k : MD_CMD_MAX_BYTES;
+			rc = Supexec (SC_CopyChunk);
+			if (!t0)
+				t0 = cp_now;
+		}
+		percent = (int)(((offset + got) >> 10) * 100 / ((cp_size >> 10) + 1));
+		if (percent != shown && !rc)
+		{
+			printf ("\rCopying %s to its SD card (Esc to cancel): %i%%",
+					name, percent);
+			fflush (stdout);
+			shown = percent;
+		}
+		if (Cconis () && (Cnecin () & 0xFF) == 27)
+		{
+			printf ("\r\nCancelled\r\n");
+			Sys_FileClose (h);
+			return false;
+		}
+	}
+	Sys_FileClose (h);
+	if (!rc)
+	{
+		cp_len = 0;		// the last chunks written, and the copy checked
+		rc = Supexec (SC_CopyChunk);
+	}
+	if (!rc && cp_state == MD_CS_DONE)
+	{
+		printf ("\rCopied %s to its SD card in %lu s%20s\r\n", name,
+				(cp_now - t0 + 100) / 200, "");
+		return true;
+	}
+	if (rc == CP_SILENT)
+		printf ("\r\nThe Quake Accelerator stopped answering\r\n");
+	else
+	{
+		Supexec (SC_HelloText);
+		printf ("\r\n%s\r\n", hello_text);
+	}
+	return false;
+}
+
+/*
+================
+SC_Start
+
+From main, in user mode, before the game takes the screen: is there a
+cartridge with the Quake Accelerator, and has it the TT's paks? A pak it
+hasn't is copied to it now. True if it can draw the levels. Asked once,
+and the answer kept for SC_Init to say.
+================
+*/
+long SC_Start (void)
+{
+	byte	*buf;
+	int		i, all;
+
+	if (sc_probed)
+		return sc_probed > 0;
+	sc_probed = -1;
+	if (COM_CheckParm ("-nosidecart"))
+	{
+		strcpy (sc_said, "not looked for (-nosidecart)");
+		return 0;
+	}
+	if (!Supexec (SC_There))
+	{
+		strcpy (sc_said, "none");
+		return 0;
+	}
+	buf = (byte *)Malloc (COPYBUF);
+	if ((long)buf <= 0)
+	{
+		strcpy (sc_said, "not looked for: no memory");
+		return 0;
+	}
+	SC_FindPaks (buf, COPYBUF);
+	Supexec (SC_Hello);
+	all = (1 << numpaks) - 1;
+	if (!hello_rc)
+		strcpy (sc_said, "none");
+	else if (hello_rc < 0)
+		strcpy (sc_said, "no answer to HELLO");
+	else if (hello_proto != MD_PROTOCOL_VERSION ||
+			!(hello_caps & MD_CAP_LEVEL))
+		sprintf (sc_said, "%s speaks protocol %i, not %i", hello_text,
+				hello_proto, MD_PROTOCOL_VERSION);
+	else if (!numpaks)
+		sprintf (sc_said, "%s, but the TT's paks weren't found", hello_text);
+	else
+	{
+		// "Quake Accelerator v...: ID1/PAK0.PAK isn't on its SD card"
+		if ((hello_paksok & all) != all)
+			printf ("%s\r\n", hello_text);
+		if ((hello_paksok & all) != all && (hello_caps & MD_CAP_PAK_COPY))
+		{
+			for (i = 0; i < numpaks; i++)
+				if (!(hello_paksok & (1 << i)))
+				{
+					if (!SC_CopyPak (i, buf))
+						break;
+					// the copy's state goes, and the card is looked at again
+					Supexec (SC_Hello);
+					if (hello_rc < 1)
+						break;
+				}
+			if (i < numpaks)
+				Supexec (SC_Hello);	// a copy cut short goes from the card
+		}
+		if (hello_rc == 1 && (hello_paksok & all) == all)
+		{
+			sprintf (sc_said, "%s draws the view", hello_text);
+			sc_probed = 1;
+		}
+		else if (hello_rc == 1)
+			sprintf (sc_said, "%s; the TT draws the view", hello_text);
+		else
+			strcpy (sc_said, "no answer to HELLO");
+	}
+	Mfree (buf);
+	return sc_probed > 0;
+}
 
 static void SC_Info_f (void)
 {
@@ -244,69 +623,9 @@ static void SC_Info_f (void)
 
 /*
 ================
-SC_Probe
-
-Is there a cartridge with the Quake Accelerator, and does it speak this
-protocol? In supervisor mode: from main through Supexec, to know whether
-it can play with little memory, or from SC_Init. Asked once, and the
-answer kept.
-================
-*/
-static int		sc_probed;		// 1 it is there, -1 it isn't, 0 not asked
-static char		sc_said[MD_RESULT_SIZE + 40];	// for SC_Init to say
-
-long SC_Probe (void)
-{
-	char	text[MD_RESULT_SIZE];
-	int		rc;
-
-	if (sc_probed)
-		return sc_probed > 0;
-	sc_probed = -1;
-	if (COM_CheckParm ("-nosidecart"))
-	{
-		strcpy (sc_said, "not looked for (-nosidecart)");
-		return 0;
-	}
-
-	SC_BusBegin ();
-	if (ROM4B (MD_READY_OFFSET) != MD_READY_MAGIC ||
-			STATUS[MD_ST_MAGIC] != MD_STATUS_MAGIC)
-	{
-		SC_BusEnd ();
-		strcpy (sc_said, "none");
-		return 0;
-	}
-	SC_Settle ();
-	sc_timeout = TIMEOUT_DETECT;
-	rc = SC_Ask (MD_CMD_HELLO, MD_HELLO_MAGIC, MD_PROTOCOL_VERSION, 1);
-	sc_timeout = TIMEOUT_NORMAL;
-	SC_Result (text, sizeof (text));
-	if (rc)
-	{
-		SC_BusEnd ();
-		strcpy (sc_said, "no answer to HELLO");
-		return 0;
-	}
-	if (STATUS[MD_ST_PROTO] != MD_PROTOCOL_VERSION ||
-			!(STATUS[MD_ST_CAPS] & MD_CAP_PACK))
-	{
-		sprintf (sc_said, "%s speaks protocol %d, not %d", text,
-				STATUS[MD_ST_PROTO], MD_PROTOCOL_VERSION);
-		SC_BusEnd ();
-		return 0;
-	}
-	SC_BusEnd ();
-	sprintf (sc_said, "%s draws the view", text);
-	sc_probed = 1;
-	return 1;
-}
-
-/*
-================
 SC_Init
 
-From R_Init: the cartridge, if SC_Probe finds it
+From R_Init: what SC_Start found
 ================
 */
 void SC_Init (void)
@@ -316,7 +635,7 @@ void SC_Init (void)
 	Cvar_RegisterVariable (&sc_stats);
 	Cmd_AddCommand ("scinfo", SC_Info_f);
 
-	sc_present = SC_Probe ();
+	sc_present = sc_probed > 0;
 	Con_Printf ("SidecarT: %s\n", sc_said);
 	if (tt_lean)
 		Con_Printf ("SidecarT: lean, the TT keeping what the game needs\n");
@@ -330,89 +649,27 @@ THE LEVEL
 ==============================================================================
 */
 
-unsigned long SC_PackMax (void)
-{
-	unsigned long	kb;
-
-	SC_BusBegin ();
-	kb = STATUS[MD_ST_PACK_MAX_KB];
-	SC_BusEnd ();
-	return kb * 1024;
-}
-
-/* 1: the pack is in flash already; 0: send it; -1: it failed */
-int SC_PackBegin (unsigned long id, unsigned long size)
-{
-	int		state;
-
-	SC_BusBegin ();
-	// the erase is done before the answer
-	if (SC_Ask (MD_CMD_PACK_BEGIN, id, size, 60))
-	{
-		SC_BusEnd ();
-		return -1;
-	}
-	state = STATUS[MD_ST_PACK_STATE];
-	SC_BusEnd ();
-	sc_packid = id;
-	if (state == MD_PACK_READY)
-		return 1;
-	return state == MD_PACK_WRITING ? 0 : -1;
-}
-
-/* the bytes at offset, sent once the cartridge has written the ones
- * before: 0, or -1 */
-int SC_PackSend (const void *buf, int bytes, unsigned long offset,
-		unsigned long id)
-{
-	unsigned long	t;
-
-	SC_BusBegin ();
-	t = SC_Ticks ();
-	while (SC_Status32 (MD_ST_PACK_DONE) < offset)
-	{
-		if (STATUS[MD_ST_PACK_STATE] != MD_PACK_WRITING ||
-				SC_Ticks () - t > 400)
-		{
-			SC_BusEnd ();
-			return -1;
-		}
-		SC_PackWaiting ();
-	}
-	if (SC_Command (MD_CMD_PACK_DATA, buf, bytes, offset, id, bytes))
-	{
-		SC_BusEnd ();
-		return -1;
-	}
-	SC_BusEnd ();
-	return 0;
-}
-
-/* 0 once the pack checks out and is in use, or -1 */
-int SC_PackEnd (unsigned long id, unsigned long sum)
-{
-	int		rc;
-
-	SC_BusBegin ();
-	rc = SC_Ask (MD_CMD_PACK_END, id, sum, 10);
-	if (!rc && STATUS[MD_ST_PACK_STATE] != MD_PACK_READY)
-		rc = -1;
-	SC_BusEnd ();
-	return rc;
-}
+/* the box's text for each MD_PS_* */
+static const char	*sc_steps[] = {"Looking for the level", "Reading the level",
+		"Making room in its flash", "Packing the level",
+		"Loading the level from its card", "Saving the level to its card"};
 
 /*
 ================
 SC_NewMap
 
-From R_NewMap, once the client has loaded the level's models: the level
-to the cartridge. If it won't fit, or doesn't arrive, the TT draws this
-level, and tries again at the next.
+From R_NewMap, once the client has loaded the level's models: LEVEL's
+request, then the wait while the cartridge makes the level's pack (or
+takes it from its flash or its card), a box under the loading plaque
+saying what it is doing. If it can't, the TT draws this level, and tries
+again at the next.
 ================
 */
 void SC_NewMap (void)
 {
-	char	why[128], text[MD_RESULT_SIZE];
+	char	text[MD_RESULT_SIZE], *why;
+	unsigned long	t0, t, now, last = 0;
+	int		words, first, n, state, step, rc = 0;
 
 	sc_ready = false;
 	sc_inflight = 0;
@@ -420,18 +677,66 @@ void SC_NewMap (void)
 	partn = 0;
 	if (!sc_present || sc_failed)
 		return;
-	if (!SC_BuildPack (why, sizeof (why)))
+
+	words = SC_LevelRequest (rec, sizeof (rec) / 2, text, sizeof (text));
+	if (!words)
 	{
-		if (tt_lean)
-			Sys_Error ("The Quake Accelerator can't draw %s: %s",
-					cl.worldmodel->name, why);
-		SC_Result (text, sizeof (text));
-		Con_Printf ("SidecarT: %s; the TT draws this level\n", why);
-		if (text[0])
-			Con_DPrintf ("SidecarT: %s\n", text);
+		why = text;
+		goto failed;
+	}
+	SC_BusBegin ();
+	t0 = SC_Ticks ();
+	// in parts, the last asked for: the cartridge answers it, then makes
+	// the pack
+	for (first = 0; first < words && !rc; first += n)
+	{
+		n = words - first;
+		if (n > MD_CMD_MAX_BYTES / 2)
+			n = MD_CMD_MAX_BYTES / 2;
+		if (first + n < words)
+			rc = SC_Command (MD_CMD_LEVEL, rec + first, n * 2, first, words, 0);
+		else
+			rc = SC_Ask (MD_CMD_LEVEL, rec + first, n * 2, first, words, 5);
+	}
+	t = SC_Ticks ();
+	while (!rc && (state = STATUS[MD_ST_PACK_STATE]) == MD_PACK_MAKING)
+	{
+		step = STATUS[MD_ST_PACK_STEP];
+		now = ((unsigned long)step << 16) | STATUS[MD_ST_PACK_BAR];
+		if (now != last)
+		{
+			last = now;
+			t = SC_Ticks ();
+			SC_PackBox (sc_steps[step < 6 ? step : 0], now & 0xFFFF);
+		}
+		else if (SC_Ticks () - t > 60 * 200)
+			rc = -1;	// a minute without a step
+		SC_PackWaiting ();
+	}
+	state = rc ? MD_PACK_NONE : STATUS[MD_ST_PACK_STATE];
+	sc_packid = SC_Status32 (MD_ST_PACK_ID);
+	SC_BusEnd ();
+	SC_PackBox (NULL, 0);
+	SC_Result (text, sizeof (text));
+	if (state == MD_PACK_READY)
+	{
+		// "991 KB, light in 4 bits, made"
+		Con_Printf ("SidecarT: %s, %s in %.1f s\n", cl.worldmodel->name, text,
+				(SC_Ticks () - t0) / 200.0);
+		Con_DPrintf ("SidecarT: pack %08lx\n", sc_packid);
+		sc_ready = true;
 		return;
 	}
-	sc_ready = true;
+	why = text;
+	if (rc || state != MD_PACK_ERROR)
+		why = "it stopped answering";
+	else if (!strncmp (why, "Quake Accelerator: ", 19))
+		why += 19;
+failed:
+	if (tt_lean)
+		Sys_Error ("The Quake Accelerator can't draw %s: %s",
+				cl.worldmodel->name, why);
+	Con_Printf ("SidecarT: %s; the TT draws this level\n", why);
 }
 
 /*

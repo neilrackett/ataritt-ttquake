@@ -4,24 +4,31 @@
  *
  * File: emul.c
  * Description: MD/Quake boot sequence, from the ROTT Accelerator's. Brings
- *              up the ROM4 emulator, the ROM3 command channel and Core 1,
- *              then hands over to md_main.c, which serves TTQuake's
- *              commands for ever. No SD card: the TT sends each level.
+ *              up the ROM4 emulator, the ROM3 command channel, Core 1 and
+ *              the SD card, then hands over to md_main.c, which serves
+ *              TTQuake's commands for ever.
+ *
+ * RAM is short: the app's settings are let go once read, which leaves the
+ * heap to FatFs, whose objects are allocated (hw_config.c, md_sd.c).
  */
 
 #include "emul.h"
 
 #include <stdint.h>
 
+#include "aconfig.h"
 #include "commemul.h"
 #include "constants.h"
 #include "debug.h"
+#include "ff.h"
 #include "md_core1.h"
 #include "md_main.h"
 #include "md_proto.h"
 #include "memfunc.h"
 #include "pico/stdlib.h"
 #include "romemul.h"
+#include "sdcard.h"
+#include "settings/settings.h"
 #include "target_firmware.h"
 
 void emul_start(void) {
@@ -37,7 +44,17 @@ void emul_start(void) {
   md_proto_init(rom_base);
   md_core1_init();
 
-  md_main_init(rom_base);
+  /* The app's settings, read at boot, aren't needed again. */
+  settings_deinit(aconfig_getContext());
+  /* The card, and /quake on it, at the global settings' SPI speed,
+   * mounted in its object's own FATFS (hw_config.c). */
+  sd_card_t *card = sd_get_by_num(0);
+  const bool sd_ok =
+      card && sdcard_initFilesystem(&card->state.fatfs, "/quake") ==
+                  SDCARD_INIT_OK;
+  if (!sd_ok) DPRINTF("SD card unavailable\n");
+
+  md_main_init(rom_base, sd_ok);
   md_main_ready();
   for (;;) {
     md_main_poll();

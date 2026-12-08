@@ -45,8 +45,18 @@ endif()
 # SDK submodules, so configure works regardless of the build directory.
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." REALPATH)
 get_filename_component(TTQUAKE_ROOT "${REPO_ROOT}/.." REALPATH)
+set(DEFAULT_FATFS_SDK_PATH "${REPO_ROOT}/fatfs-sdk")
 set(DEFAULT_PICO_SDK_PATH "${REPO_ROOT}/pico-sdk")
 set(DEFAULT_PICO_EXTRAS_PATH "${REPO_ROOT}/pico-extras")
+
+if(NOT DEFINED ENV{FATFS_SDK_PATH} OR "$ENV{FATFS_SDK_PATH}" STREQUAL "")
+    set(ENV{FATFS_SDK_PATH} "${DEFAULT_FATFS_SDK_PATH}")
+endif()
+set(FATFS_SDK_PATH "$ENV{FATFS_SDK_PATH}" CACHE PATH "Path to the FATFS SDK" FORCE)
+get_filename_component(FATFS_SDK_PATH "${FATFS_SDK_PATH}" REALPATH BASE_DIR "${CMAKE_CURRENT_LIST_DIR}")
+set(FATFS_SDK_PATH "${FATFS_SDK_PATH}" CACHE PATH "Path to the FATFS SDK" FORCE)
+set(ENV{FATFS_SDK_PATH} "${FATFS_SDK_PATH}")
+message("FATFS_SDK_PATH: ${FATFS_SDK_PATH}")
 
 if(NOT DEFINED ENV{PICO_SDK_PATH} OR "$ENV{PICO_SDK_PATH}" STREQUAL "")
     set(ENV{PICO_SDK_PATH} "${DEFAULT_PICO_SDK_PATH}")
@@ -79,6 +89,10 @@ pico_sdk_init()
 
 add_subdirectory(settings)
 
+# The SD card: carlk3's FatFs and SPI driver (fatfs-sdk), with the ROTT
+# Accelerator's settings (ff/ffconf.h, hw_config.c, sdcard.c)
+add_subdirectory(${FATFS_SDK_PATH}/src build)
+
 # MD/Quake's renderer: id's software renderer, ported to the level pack
 # (quake/, see md_quake.h). The hot path: -O2 rather than MinSizeRel.
 file(GLOB QUAKE_RENDERER_SOURCES ${CMAKE_CURRENT_LIST_DIR}/quake/*.c)
@@ -97,13 +111,17 @@ target_sources(${PROJECT_NAME} PRIVATE
         commemul.c
         emul.c
         gconfig.c
+        hw_config.c
+        md_build.c
         md_core1.c
         md_main.c
         md_pack.c
         md_proto.c
+        md_sd.c
         md_video.c
         reset.c
         romemul.c
+        sdcard.c
         select.c
         tprotocol.c
         ${QUAKE_RENDERER_SOURCES}
@@ -124,6 +142,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     hardware_interp
     hardware_divider
     hardware_pio
+    no-OS-FatFS-SD-SDIO-SPI-RPi-Pico
     pico_stdlib
     pico_multicore
     settings
@@ -142,6 +161,10 @@ target_compile_options(${PROJECT_NAME} PRIVATE
 set_target_properties(${PROJECT_NAME} PROPERTIES
         PICO_TARGET_LINKER_SCRIPT ${CMAKE_CURRENT_LIST_DIR}/memmap_rp.ld
 )
+
+# Project-local FatFs config (ff/ffconf.h) wins over the submodule's.
+target_include_directories(${PROJECT_NAME} BEFORE PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}/ff)
 
 target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}

@@ -19,12 +19,15 @@ see [With less memory](#with-less-memory).
 
 ## Installation
 
-You need a SidecarTridge Multi-device. The game's data stays on the TT:
-the card needs nothing but the firmware.
+You need a SidecarTridge Multi-device, with about 30 MB free on its
+microSD card: 18 MB for a copy of `PAK0.PAK`, and about 1 MB for each
+level it has made. You put only the firmware there yourself: TTQuake
+copies `PAK0.PAK` the first time.
 
-1. Build the firmware (`make -C sidecart build`, below), or take
-   `<uuid>.uf2` and `<uuid>.json` from `dist/`, and copy both into `/apps`
-   on the Multi-device's microSD card.
+1. Take `<uuid>.uf2` and `<uuid>.json` from the
+   [latest release](https://github.com/neilrackett/ataritt-ttquake/releases/tag/latest),
+   or build them (`make -C sidecart build`, below, puts them in `dist/`),
+   and copy both into `/apps` on the Multi-device's microSD card.
 2. On the Booster screen, press Esc for the app list and select TTQuake
    Accelerator. The TT restarts and prints this as it boots, or
    `Quake Accelerator not responding` in place of the first line if the
@@ -37,9 +40,19 @@ the card needs nothing but the firmware.
    Run TTQUAKE.TOS from GEM Desktop
    ```
 
-3. Run `TTQUAKE.TOS` as usual. Its console says
-   `SidecarT: Quake Accelerator <version> draws the view` when it will
-   use the Multi-device, or why it won't, such as `SidecarT: none` or
+3. Run `TTQUAKE.TOS` as usual. The first time, it copies the TT's
+   `ID1/PAK0.PAK` to `/quake/ID1` on the card before the game starts,
+   which takes a while. Esc cancels it, and the TT then draws the view
+   itself:
+
+   ```
+   Quake Accelerator <version>: ID1/PAK0.PAK isn't on its SD card
+   Copying ID1/PAK0.PAK to its SD card (Esc to cancel): 42%
+   ```
+
+   It copies it again if the TT's `PAK0.PAK` changes. TTQuake's console
+   says `SidecarT: Quake Accelerator <version> draws the view` when it
+   will use the Multi-device, or why it won't, such as `SidecarT: none` or
    `SidecarT: no answer to HELLO`.
 
 To go back to Booster, turn the TT on while holding the Multi-device's
@@ -47,10 +60,10 @@ SELECT button.
 
 ## Each level
 
-When a level loads, the TT makes a pack of it and sends it to the
-Multi-device, which keeps it in its flash. What the game doesn't need, the
-TT reads from the level's files as it makes the pack: the faces, their
-corners and light, the textures' pixels and the skins. The pack holds what
+When a level loads, the TT sends the Multi-device a list of its models,
+and where each one's file is in `PAK0.PAK`. The Multi-device makes a pack
+of the level from its own copy of `PAK0.PAK`, into its flash, while a box
+under the loading plaque says what it is doing. The pack holds what
 drawing needs and nothing else:
 
 - each BSP's planes, vertices, nodes, leaves, faces with their vertices,
@@ -67,9 +80,13 @@ drawing needs and nothing else:
 The models' frames stay on the TT, which sends each model's pose with the
 frame.
 
-A pack is named by its checksum, so entering the same level again, after
-dying or loading a game, finds it in the flash and sends nothing. The
-flash holds one pack at a time.
+The flash holds one pack at a time, so the Multi-device also keeps each
+pack it makes on its card, in `/quake/cache`. Entering the same level
+again, after dying or loading a game, finds it in the flash; another
+level it has made before comes from the card, which is quicker than
+making it again. Another version of the firmware may make the packs
+differently, so the first level it is asked for clears the folder, as
+does the first level after a new copy of `PAK0.PAK`.
 
 When a pack would be larger than the flash, it gives up in this order,
 until it fits:
@@ -82,11 +99,13 @@ until it fits:
 The console says what it gave up, for example:
 
 ```
-SidecarT: maps/e1m3.bsp, 991 KB, light in 4 bits, no mip 1 in 10 of 73 textures, sent in 19.6 s
+SidecarT: maps/e1m3.bsp, 991 KB, light in 4 bits, no mip 1 in 10 of 73 textures, made in ... s
 ```
 
-If a level still won't fit, or doesn't arrive, the TT draws that level
-and tries the Multi-device again at the next. With less memory, the game
+In place of `made`, `from its card` or `in its flash already` says where
+it found the pack. If a level still won't fit, or a file it needs isn't
+in `PAK0.PAK` (as a mod's loose file isn't), the TT draws that level and
+tries the Multi-device again at the next. With less memory, the game
 stops instead (below).
 
 ## Each frame
@@ -117,8 +136,9 @@ line asks for it with more memory.
 
 Lean, the TT has nothing to draw with, so if the Multi-device stops
 answering, or a level won't go into its flash, the game stops with a
-message. Without the Multi-device, TTQuake says how much more memory it
-needs, with and without it, and stops.
+message. Without the Multi-device, or with its copy of `PAK0.PAK`
+cancelled, TTQuake says how much more memory it needs, with and without
+it, and stops.
 
 ## Settings and commands
 
@@ -143,8 +163,8 @@ Put these words in `ARGS.TXT` beside `TTQUAKE.TOS`, to log the console to
 `-condebug +sc_stats 1` alone logs a game as you play it. In the log:
 
 - `SidecarT: Quake Accelerator <version> draws the view`: it was found.
-- `SidecarT: maps/e1m3.bsp, 991 KB, ... sent in 19.6 s`: the level's
-  pack, and how long it took to make and send.
+- `SidecarT: maps/e1m3.bsp, 991 KB, ... made in ... s`: the level's
+  pack, and how long the TT waited for it.
 - Every 100 frames, `SidecarT: 100 frames in ... ms; ... ms waiting,
   ... us drawing and ... words sent a frame`: the time the TT waited
   for the Multi-device, and the RP2040's own time to draw a frame. If
@@ -208,18 +228,20 @@ the view itself.
 | Where | What |
 | --- | --- |
 | `include/quake_md_protocol.h` | The protocol, shared by both sides: the window's layout, the status words, the commands, a frame's records and the pack's format |
-| `../src/sc_tt.c` | The TT's side: HELLO, the frame's records, the copy, giving up |
-| `../src/sc_pack_tt.c` | The level's pack, made on the TT |
+| `../src/sc_tt.c` | The TT's side: HELLO and the copy of the paks, the level, the frame's records, the copy of the view, giving up |
+| `../src/sc_pack_tt.c` | The level's request: its models, and where their files are in the paks |
 | `rp/src/md_proto.c` | Decodes the commands, read through ROM3, in an interrupt into a queue |
-| `rp/src/md_main.c` | The commands: HELLO, the pack, frames |
+| `rp/src/md_main.c` | The commands: HELLO, a pak's copy, the level, frames |
+| `rp/src/md_sd.c` | The SD card: the copies of the paks, and the packs made before |
+| `rp/src/md_build.c` | Makes a level's pack from the paks, as TTQuake loads the level |
 | `rp/src/md_pack.c` | The pack in flash |
 | `rp/src/md_video.c` | Chunky to planar, into the window |
 | `rp/src/quake/` | id's renderer, ported: the BSP, edges, spans, the surface cache, alias models, sprites and particles |
 | `target/atarist/` | The cartridge's boot code, which prints the banner |
 | `emu/` | The glue for EmuMD |
 
-The transport, the flash pack and the cartridge stub come from the ROTT
-Accelerator (`atarist-rott`). Commands go as ROM3 reads, a word each,
+The transport, the flash pack, the copy of the game's data to the card
+and the cartridge stub come from the ROTT Accelerator (`atarist-rott`). Commands go as ROM3 reads, a word each,
 framed with a checksum and a token salted for each attempt; the
 RP2040 writes the token back to ROM4 when it has a command. Flash writes
 hold its interrupts off, so the TT's waits are long enough for an erase.
@@ -270,6 +292,8 @@ shows that the pictures are right, not how fast they come.
 
 The firmware is GPL-3.0-or-later (see `../LICENSE`); it includes code from
 the ROTT Accelerator, md-doom and the SidecarTridge microfirmware
-templates. The renderer in `rp/src/quake/` is based on id Software's
+templates. The SD card's driver and FatFs are Carl Kugler's
+[no-OS-FatFS-SD-SDIO-SPI-RPi-Pico](https://github.com/carlk3/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico),
+Apache-2.0, a submodule in `fatfs-sdk`. The renderer in `rp/src/quake/` is based on id Software's
 Quake, which is GPL-2.0-or-later, and the protocol header is
 GPL-2.0-or-later, as TTQuake's id code includes it.

@@ -23,6 +23,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "md_arena.h"
 #include "md_quake.h"
 #include "quake_md_protocol.h"
 

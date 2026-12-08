@@ -128,6 +128,13 @@ test, or `tools/play_hatari.sh`, with it:
 MDFW=$PWD/sidecart/build/ttquake-accelerator.mdfw tools/test_hatari.sh scshots tests/shots.txt
 ```
 
+EmuMD's SD card is a folder, `tmp/sd`, or `MDSD`. The first run copies
+`PAK0.PAK` there (the run's `log` shows the percentage), and each level's
+pack goes in its `quake/cache`: empty the folder, or give a new one, to
+test the copy or the making of a pack. `MDOPT=pack=DIR` puts each pack
+the firmware makes or loads in `DIR` too, named by its id, and
+`MDOPT=nosd=1` runs it without a card.
+
 - Compare its `shots` with a run without it. The view is a frame behind
   the game, so a message or the gun can be a frame apart, and the walls
   have no mip 0, so close up they are blurrier; nothing else should
@@ -135,8 +142,9 @@ MDFW=$PWD/sidecart/build/ttquake-accelerator.mdfw tools/test_hatari.sh scshots t
 - `+sc_stats 1` on the command line prints, every 100 frames, the most
   edges, surfaces and particles the firmware drew in a frame, and which it
   ran out of (see [its README](../sidecart/README.md#limits)).
-- The console says how large each level's pack is and what it gave up to
-  fit.
+- The console says how large each level's pack is, what it gave up to
+  fit, and whether the firmware made it, took it from its card, or had it
+  in its flash.
 
 EmuMD's RP2040 takes no time to draw, and its flash none to write, so the
 frames a second of these runs say nothing about a real SidecarT.

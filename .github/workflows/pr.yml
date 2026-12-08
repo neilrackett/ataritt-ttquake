@@ -44,8 +44,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Check out Xpad
-        # lib/xpad, a submodule: the program compiles its xpad.c
-        run: git submodule update --init lib/xpad
+        # lib/xpad, a submodule: the program compiles its xpad.c. In the
+        # container the checkout belongs to another user, which git refuses
+        # to work in until it is told the folder is safe.
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git submodule update --init lib/xpad
 
       - name: Build TTQUAKE.TOS
         run: make

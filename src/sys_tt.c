@@ -511,9 +511,9 @@ static void game_main (void)
 	}
 }
 
-/* lean mode (tt.h): the hunk held at most 2.45 MB in a level of
- * tests/mem.txt, making E1M4's pack (ttmem), and the cache wants about
- * 1 MB besides, in the hunk or the other RAM */
+/* lean mode (tt.h): the hunk held at most 2.35 MB in a level of
+ * tests/mem.txt, as E1M4 loaded (ttmem), and the cache wants about 1 MB
+ * besides, in the hunk or the other RAM */
 #define LEAN_HUNK	(2560 * 1024L)
 #define LEAN_TOTAL	(3584 * 1024L)
 
@@ -566,6 +566,10 @@ int main (int argc, char **argv)
 	}
 	COM_InitArgv (argc, argv);
 
+	/* the Quake Accelerator, if there is one, before the game takes the
+	 * screen: the first time, it gets a copy of the paks */
+	accel = SC_Start ();
+
 	/* the hunk: what TT-RAM (or ST-RAM) is left, less what MiNTLib's own
 	 * allocations need, or -mem MB */
 	game_stack = TT_AllocAny (GAME_STACK);
@@ -588,7 +592,6 @@ int main (int argc, char **argv)
 	 * Accelerator is there */
 	if (size < MINIMUM_MEMORY || COM_CheckParm ("-lean"))
 	{
-		accel = Supexec (SC_Probe);
 		if (accel && size >= LEAN_HUNK && size + arena_size >= LEAN_TOTAL)
 			tt_lean = 1;
 		else if (size < MINIMUM_MEMORY)

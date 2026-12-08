@@ -40,7 +40,7 @@ static int r_ambientlight;
 static float r_shadelight;
 static float ziscale;
 
-static finalvert_t finalverts[MAXALIASVERTS];
+static finalvert_t finalverts[MAXALIASVERTS] MD_ARENA(finalverts);
 
 typedef struct {
   int index0, index1;

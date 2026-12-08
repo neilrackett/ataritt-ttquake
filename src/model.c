@@ -493,8 +493,8 @@ void Mod_LoadTextures (lump_t *l)
 			Sys_Error ("Texture %s is not 16 aligned", mt->name);
 		pixels = mt->width*mt->height/64*85;
 #ifdef TTQUAKE
-		// TTQuake: in lean mode (tt.h) the pixels stay in the map's file,
-		// for the SidecarT's pack (sc_pack_tt.c)
+		// TTQuake: in lean mode (tt.h) the pixels stay in the map's file:
+		// the SidecarT reads them from its own copy of the pak
 		if (tt_lean)
 			pixels = 0;
 #endif
@@ -863,8 +863,8 @@ static void Mod_SetBox (short *box, float *mins, float *maxs)
 ================
 Mod_TexExtents
 
-TTQuake: CalcSurfaceExtents' sums, from a face's n corners: the SidecarT's
-pack makes a face's extents from the map's file too (sc_pack_tt.c)
+TTQuake: CalcSurfaceExtents' sums, from a face's n corners (the SidecarT
+makes them as the 68882 does, in md_build.c)
 ================
 */
 void Mod_TexExtents (float **corner, int n, mtexinfo_t *tex,
@@ -1689,8 +1689,8 @@ void * Mod_LoadAliasSkin (void * pin, int *pskinindex, int skinsize,
 	unsigned short	*pusskin;
 
 #ifdef TTQUAKE
-	// TTQuake: in lean mode (tt.h) the skin stays in the model's file, for
-	// the SidecarT's pack (sc_pack_tt.c)
+	// TTQuake: in lean mode (tt.h) the skin stays in the model's file:
+	// the SidecarT reads it from its own copy of the pak
 	if (tt_lean)
 	{
 		*pskinindex = 0;

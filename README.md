@@ -72,6 +72,8 @@ It also runs on a Falcon030 with 14MB and a 68881 or 68882.
 
 A [SidecarTridge Multi-device](https://sidecartridge.com) with
 [Quake Accelerator](sidecart/README.md) acts as a GPU to accelerate 3D rendering.
+It needs about 30MB free on its microSD card, where TTQuake copies the
+game's data the first time.
 
 ## Build
 

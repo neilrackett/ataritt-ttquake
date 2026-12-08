@@ -35,7 +35,11 @@ MEMORY
 
 /* This is the default flash space for the app if you don't need room to store data */
 /*    FLASH(rx) : ORIGIN = 0x10000000, LENGTH = 1152k  The first 1152kb available */
-    RAM(rwx) : ORIGIN =  0x20000000, LENGTH = 192k
+    /* MD/Quake: the ROM3 ring (commemul.c) takes RAM's last 4 KB. Its DMA
+       wraps at 4 KB, so it must start on a 4 KB boundary: in .bss it
+       pushed .bss to the next one and wasted up to 4 KB below it. */
+    RAM(rwx) : ORIGIN =  0x20000000, LENGTH = 188k
+    COMM_RING(rw) : ORIGIN = 0x2002F000, LENGTH = 4k
     ROM_IN_RAM (rwx) : ORIGIN = 0x20030000, LENGTH = 64K
     /* MD/Quake: two holes the protocol leaves in the cartridge window
        (quake_md_protocol.h): after the chunky view up to the token at
@@ -93,6 +97,9 @@ SECTIONS
          * FLASH ... we will include any thing excluded here in .data below by default */
         *(.init)
         *(EXCLUDE_FILE(*libgcc.a: *libc.a:*lib_a-mem*.o *libm.a:) .text*)
+        /* MD/Quake: the SD card is on SPI, so the SDIO driver's interrupt
+           handler never runs: in flash, not in RAM with the rest */
+        *rp2040_sdio.c.o(.time_critical*)
         *(.fini)
         /* Pull all c'tors into .text */
         *crtbegin.o(.ctors)
@@ -233,9 +240,19 @@ SECTIONS
     .cart_hole_a (NOLOAD) : { *(.cart_hole_a.*) } > CART_HOLE_A
     .cart_hole_b (NOLOAD) : { *(.cart_hole_b.*) } > CART_HOLE_B
 
+    /* NOLOAD: not zeroed; commemul.c reads only what its DMA has written */
+    .comm_ring (NOLOAD) : { *(.bss.commRing) } > COMM_RING
+
     .bss  : {
         . = ALIGN(4);
         __bss_start__ = .;
+        /* MD/Quake: the arena (md_arena.h), the renderer's largest
+           buffers in one block, which md_build.c makes a level's pack in */
+        . = ALIGN(8);
+        __arena_start__ = .;
+        *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.bss.arena.*)))
+        . = ALIGN(8);
+        __arena_end__ = .;
         *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.bss*)))
         *(COMMON)
         . = ALIGN(4);
@@ -341,6 +358,9 @@ SECTIONS
        aconfig_init keep 4 KB each and briefly copy their defaults: about
        9 KB at the peak) plus FatFs's LFN buffers. Short of that, main()
        goes back to Booster on every start, so fail the link instead. */
+    /* MD/Quake: md_arena.h's MD_ARENA_MIN, which a level is made in */
+    ASSERT(__arena_end__ - __arena_start__ >= 144 * 1024, "the arena is smaller than MD_ARENA_MIN (md_arena.h)")
+
     ASSERT(__StackLimit - __end__ >= 11 * 1024, "heap too small for the settings at boot: free some RAM (see MD_CART_HOLE)")
 
     ASSERT( __binary_info_header_end - __logical_binary_start <= 256, "Binary info must be in first 256 bytes of the binary")

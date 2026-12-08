@@ -1560,8 +1560,8 @@ void COM_CloseFile (int h)
 COM_ReadPart
 
 TTQuake: len bytes at ofs in a file COM_OpenFile opened, which starts at
-base in its handle's file (com_filebase): a level's lumps and the
-SidecarT's pack are read a piece at a time
+base in its handle's file (com_filebase): a level's lumps are read a
+piece at a time
 ============
 */
 void COM_ReadPart (int h, int base, int ofs, void *buf, int len)
@@ -1569,6 +1569,49 @@ void COM_ReadPart (int h, int base, int ofs, void *buf, int len)
 	Sys_FileSeek (h, base + ofs);
 	if (Sys_FileRead (h, buf, len) != len)
 		Sys_Error ("COM_ReadPart: %i bytes at %i not read", len, ofs);
+}
+
+/*
+============
+COM_FilePlace
+
+TTQuake: where COM_FindFile would find the file, for the SidecarT, which
+reads it from its own copy of the pak: the pak's path and the file's
+place in it, and its length; -1 if it isn't in a pak, or is found loose
+first
+============
+*/
+int COM_FilePlace (char *filename, char **pakname, int *pos)
+{
+	searchpath_t	*search;
+	pack_t			*pak;
+	char			netpath[MAX_OSPATH];
+	int				i;
+
+	for (search = com_searchpaths ; search ; search = search->next)
+	{
+		if (search->pack)
+		{
+			pak = search->pack;
+			for (i=0 ; i<pak->numfiles ; i++)
+				if (!strcmp (pak->files[i].name, filename))
+				{
+					*pakname = pak->filename;
+					*pos = pak->files[i].filepos;
+					return pak->files[i].filelen;
+				}
+		}
+		else
+		{
+			if (!static_registered &&
+					(strchr (filename, '/') || strchr (filename, '\\')))
+				continue;
+			sprintf (netpath, "%s/%s", search->filename, filename);
+			if (Sys_FileTime (netpath) != -1)
+				return -1;
+		}
+	}
+	return -1;
 }
 #endif
 

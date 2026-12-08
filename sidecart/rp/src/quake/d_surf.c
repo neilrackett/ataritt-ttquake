@@ -36,7 +36,7 @@ typedef struct {
 #define CACHE_WORDS (CACHE_BYTES / 4)
 #define HASH(s) (((s) ^ ((s) >> 8)) & 255u)
 
-static uint32_t s_cache[CACHE_WORDS];
+static uint32_t s_cache[CACHE_WORDS] MD_ARENA(s_cache);
 static uint16_t sc_rover;
 static uint16_t hhead[256];
 

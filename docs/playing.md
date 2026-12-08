@@ -155,10 +155,13 @@ little memory for the TT to draw (below), TTQuake runs only with it. See
 [sidecart/README.md](../sidecart/README.md) to install it, and for its
 settings.
 
-Each level is sent to it as it loads, which takes a while: a box under
-the loading plaque says what is being done, and a bar shows how far it has
-got. The same level again, after dying or loading a game, is in its flash
-already, and isn't sent again.
+The first time, TTQuake copies `PAK0.PAK` to the cartridge's SD card
+before the game starts, which takes a while; Esc cancels it. Each level
+is then made from that copy as it loads, which also takes a while the
+first time: a box under the loading plaque says what is being done, and a
+bar shows how far it has got. The cartridge keeps each level it has made
+on its card, and the last in its flash, so a level comes quicker after
+that.
 
 ## On the TT
 

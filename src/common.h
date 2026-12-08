@@ -177,6 +177,7 @@ void COM_CloseFile (int h);
 #ifdef TTQUAKE
 extern int com_filebase;
 void COM_ReadPart (int h, int base, int ofs, void *buf, int len);
+int COM_FilePlace (char *filename, char **pakname, int *pos);
 #endif
 
 byte *COM_LoadStackFile (char *path, void *buffer, int bufsize);

@@ -36,7 +36,7 @@ typedef struct {
   int16_t next; /* -1 the end */
 } particle_t;
 
-static particle_t particles[MAX_PARTICLES];
+static particle_t particles[MAX_PARTICLES] MD_ARENA(particles);
 static int active_particles, free_particles;
 static int r_partleft;
 static float r_ptime; /* when they last moved */

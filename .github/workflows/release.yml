@@ -3,15 +3,18 @@
 
 name: Release
 
-# Rolling release: build TTQUAKE.TOS, replace it on the "latest" release
-# and move the lightweight "latest" tag onto the commit it was built from.
-# The release's title and notes are left as they are (`gh release upload`
-# touches assets only), and the asset's name stays the same from one build
-# to the next, so a download link handed to someone keeps working.
+# Rolling release: build TTQUAKE.TOS and, when anything it is built from
+# has changed, the Quake Accelerator's firmware (<uuid>.uf2, and <uuid>.json
+# for the Booster), replace them on the "latest" release and move the
+# lightweight "latest" tag onto the commit they were built from. The
+# release's title and notes are left as they are (`gh release upload`
+# touches assets only), and the assets' names stay the same from one build
+# to the next, so a download link handed to someone keeps working. Other
+# files on the release, such as the shareware put there by hand, are left
+# alone.
 #
-# Only the program is built and released. The game data it plays is
-# Quake's own PAK files, from the player's copy of the shareware or full
-# game, so it is never in the repository or on a release.
+# The game data is never built here: it is Quake's own PAK files, from the
+# player's copy of the shareware or full game, and never in the repository.
 
 on:
   # Anything landing on main is a release: a merge, or a direct push.
@@ -29,9 +32,14 @@ on:
       - 'LICENSE'
       - 'README.QUAKE.TXT'
   workflow_dispatch:
+    inputs:
+      firmware:
+        description: Build the Quake Accelerator's firmware even if nothing it is built from has changed
+        type: boolean
+        default: false
 
 # Two pushes in quick succession would otherwise race to replace the same
-# file and move the same tag. Newest commit wins instead.
+# files and move the same tag. Newest commit wins instead.
 concurrency:
   group: release
   cancel-in-progress: true
@@ -53,8 +61,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Check out Xpad
-        # lib/xpad, a submodule: the program compiles its xpad.c
-        run: git submodule update --init lib/xpad
+        # lib/xpad, a submodule: the program compiles its xpad.c. In the
+        # container the checkout belongs to another user, which git refuses
+        # to work in until it is told the folder is safe.
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git submodule update --init lib/xpad
 
       - name: Build TTQUAKE.TOS
         # The Makefile's default target: dist/TTQUAKE.TOS, its objects in
@@ -67,8 +79,83 @@ jobs:
           path: dist/TTQUAKE.TOS
           if-no-files-found: error
 
+  firmware:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      built: ${{ steps.decide.outputs.build }}
+    env:
+      STCMD_NO_TTY: 1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+        with:
+          # The latest tag, to compare the firmware's source with
+          fetch-depth: 0
+
+      - name: Decide whether to build the firmware
+        # Builds of the same source on the same runner image are the same
+        # firmware (a fixed date in the cartridge header, no build date in
+        # the binary info, the toolchain pinned), so with nothing changed a
+        # rebuild would only replace the files with copies. The latest tag
+        # marks the commit whose files are on the release (it moves only
+        # once they are all uploaded), so the firmware there is current
+        # unless sidecart/, apart from its documentation, has changed since.
+        id: decide
+        env:
+          FORCE: ${{ inputs.firmware }}
+        run: |
+          SOURCES=(sidecart ':(exclude)*.md')
+          if [ "$FORCE" = "true" ]; then
+            echo "Building the firmware, as asked."
+          elif ! gh release view latest --repo "$GITHUB_REPOSITORY" --json assets \
+                 --jq '.assets[].name' 2>/dev/null | grep -q '\.uf2$'; then
+            echo "The latest release has no firmware yet, so building it."
+          elif ! git rev-parse -q --verify 'refs/tags/latest^{commit}' > /dev/null; then
+            echo "There is no latest tag yet, so building the firmware."
+          elif ! git diff --quiet refs/tags/latest HEAD -- "${SOURCES[@]}"; then
+            echo "The firmware's source has changed since the last release:"
+            git diff --stat refs/tags/latest HEAD -- "${SOURCES[@]}"
+          else
+            echo "Nothing the firmware is built from has changed since the last release."
+            echo "build=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "build=1" >> "$GITHUB_OUTPUT"
+
+      - name: Install the Pico toolchain
+        if: steps.decide.outputs.build == '1'
+        uses: ./.github/actions/pico-toolchain
+
+      - name: Install the Atari ST toolkit
+        # stcmd, for the cartridge's boot stub (vasm and vlink)
+        if: steps.decide.outputs.build == '1'
+        run: curl -sL https://github.com/sidecartridge/atarist-toolkit-docker/releases/latest/download/install_atarist_toolkit_docker.sh | bash
+
+      - name: Build the firmware
+        # make build releases sidecart/version.txt as it is, without the
+        # bump, and puts <uuid>.uf2 (unversioned: the name desc/app.json's
+        # binary URL uses) and <uuid>.json in dist/. The app's UUID is the
+        # APP_UUID_KEY secret if there is one, else the Makefile's.
+        if: steps.decide.outputs.build == '1'
+        env:
+          APP_UUID_KEY: ${{ secrets.APP_UUID_KEY }}
+        run: make -C sidecart build
+
+      - uses: actions/upload-artifact@v4
+        if: steps.decide.outputs.build == '1'
+        with:
+          name: firmware
+          path: |
+            dist/*.uf2
+            dist/*.json
+          if-no-files-found: error
+
   release:
-    needs: build
+    needs: [build, firmware]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -79,21 +166,33 @@ jobs:
         with:
           name: TTQUAKE.TOS
 
-      - name: Replace TTQUAKE.TOS on the latest release
+      - uses: actions/download-artifact@v4
+        if: needs.firmware.outputs.built == '1'
+        with:
+          name: firmware
+
+      - name: Replace the files on the latest release
+        # TTQUAKE.TOS and, if it was built, the firmware: a firmware left
+        # alone keeps the files already there.
         run: |
+          FILES=(TTQUAKE.TOS)
+          if [ "${{ needs.firmware.outputs.built }}" = "1" ]; then
+            FILES+=(*.uf2 *.json)
+          fi
           gh release view latest --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
             || gh release create latest --repo "$GITHUB_REPOSITORY" --title "TTQuake" \
                  --notes "Rolling build of TTQuake, Quake for the Atari TT."
-          gh release upload latest TTQUAKE.TOS --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload latest "${FILES[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          echo "Published: ${FILES[*]}"
 
       - name: Move the latest tag onto this commit
         # Only after the upload, so the tag never marks a commit whose
-        # program did not make it onto the release (a cancelled or failed
-        # run leaves it where it was). Through the API rather than
-        # `git push`: pushing a tag is refused when the commit it points at
-        # touches .github/workflows and the token has no workflow scope,
-        # which is exactly the commit that adds this file. PATCH because the
-        # tag already exists; POST covers a repository where it does not.
+        # files did not make it onto the release (a cancelled or failed run
+        # leaves it where it was), which is what the firmware's check above
+        # relies on. Through the API rather than `git push`: pushing a tag
+        # is refused when the commit it points at touches .github/workflows
+        # and the token has no workflow scope. PATCH because the tag
+        # already exists; POST covers a repository where it does not.
         run: |
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" \
             -f sha="$GITHUB_SHA" -F force=true --silent \

@@ -311,17 +311,15 @@ With less, and the Quake Accelerator, TTQuake runs lean (`tt_lean`): the
 TT keeps only what the game needs, and 2 MB of ST-RAM and 4 MB of TT-RAM
 play every level. The hunk is then 2700K of TT-RAM and the cache has
 1391K of ST-RAM besides (`Cache_Arena`, `zone.c`). A level takes 1.5 to
-1.9 MB of the hunk's low end, and the most the hunk holds is while the
-pack is made, at its top: the faces, corners and vertices, and while the
-faces are read, the BSP's edges and its vertices in floats. That was
-2.45 MB, for E1M4, 195 KB less than the hunk; `LEAN_HUNK` and `LEAN_TOTAL`
-(`sys_tt.c`) are 2.5 and 3.5 MB. Look at "the most held" after a change
-to what a level loads or to the pack. Before lean, a build that kept a
-second hunk in ST-RAM and left out the textures' largest mips still
-couldn't load `start` with 2 and 4 MB: what drawing needs had to go.
-The pack is made from the files in both modes, so a level's pack is the
-same lean or not: each level's pack id (`scinfo`), full and with `-lean`,
-matched.
+1.9 MB of the hunk's low end, and the most the hunk holds is while it
+loads: 2.35 MB, for E1M4, 316 KB less than the hunk. Until the cartridge
+made the packs itself, the TT made them, at the hunk's top, and that was
+the most: 2.45 MB. `LEAN_HUNK` and `LEAN_TOTAL` (`sys_tt.c`) are 2.5 and
+3.5 MB. Look at "the most held" after a change to what a level loads.
+Before lean, a build that kept a second hunk in ST-RAM and left out the
+textures' largest mips still couldn't load `start` with 2 and 4 MB: what
+drawing needs had to go. The cartridge makes a level's pack from the
+paks, lean or not, so it is the same either way.
 With 8 MB (`TTRAM=8`) the hunk is 6.6 MB, and `tests/mem.txt` loads every
 level, the cache filling what each leaves of the hunk and of ST-RAM, with
 68 KB to 1.3 MB free in all: what the cache leaves, which depends on what
@@ -386,32 +384,63 @@ first.
   `R_HOLE_B` and `R_SCRATCH_X` are empty under `MDFW_VERSION`.
 - **The RP2040's RAM is full.** The linker requires 11 KB of heap at boot
   (`memmap_rp.ld`: the settings take it, and without it the firmware goes
-  back to Booster each start), and about 200 bytes are spare. Tables the
-  TT never reads go in the window's holes (`CART_HOLE_A`, `CART_HOLE_B`,
-  both nearly full) and in the 2 KB of SCRATCH_X below core 1's stack;
-  the pack's bytes come in through the chunky view. More edges or
-  surfaces must come from somewhere else in that list.
+  back to Booster each start), and 172 bytes are spare. Tables the TT
+  never reads go in the window's holes (`CART_HOLE_A`, `CART_HOLE_B`,
+  both nearly full) and in the 2 KB of SCRATCH_X below core 1's stack.
+  More edges or surfaces must come from somewhere else in that list.
+  The ROM3 ring (`commRing`) has RAM's last 4 KB to itself: its DMA wraps
+  at 4 KB, so it must start on a 4 KB boundary, and in `.bss` it pushed
+  `.bss` up to the next one, wasting 3.6 KB once `.data` passed
+  0x20002000. FatFs's SDIO driver is linked but never runs (the card is
+  on SPI), so its interrupt handler is kept in flash, not RAM.
+- **The arena.** The renderer's largest buffers (`MD_ARENA`, gathered by
+  `memmap_rp.ld`) are one block of at least 144 KB (`MD_ARENA_MIN`, which
+  the link checks), and `md_build.c` makes a level's pack in it while no
+  frame is drawn, with the window's frame and chunky view after LEVEL's
+  request. What doesn't fit goes to a file on the card
+  (`/quake/cache/MAKING.TMP`): each face's corners and its record.
 - **Core 0's stack is 4 KB.** E1M3's BSP is 86 deep, so the world's walk
   and the brush models' clipping keep stacks of their own
   (`R_WalkWorld`, `R_ClipBPoly`): don't put recursion back.
-- **The pack is made three times a level**: to measure it, to sum it, and
-  to send it (if the cartridge hasn't it already). Work for it runs in
-  each pass but the first, so keep it cheap, and skip it in `PASS_SIZE`
-  with `Pk_Skip`. Keeping the skins' unused areas out of their texels
-  (below) added 2.3 s to a level's pack in Hatari, nearly all of it
-  the tests in those areas.
-- **The box while the pack is made** (`Pk_Step`, `VID_TT_Box`): about 20
-  s in Hatari with nothing else moving, which looked like a hang. Redrawn
-  ten times a second it added 2 s to the pack; twice a second, and then
-  only its step and its bar, about 0.1 s. On the cartridge, clearing the
-  flash and writing it are waits Hatari doesn't have: `SC_PackWaiting`,
-  in `SC_Ask`'s and `SC_PackSend`'s loops, keeps the box moving there.
+- **The cartridge makes the packs** (`md_build.c`), from its copy of
+  `PAK0.PAK`, as `sc_pack_tt.c` made them on the TT until December 2026.
+  The first pass reads and checks the level's files and adds up what each
+  part of the pack takes, the tiers (light in 4 bits, mip 1 dropped,
+  quarter skins) are fitted from those sums, and the second pass writes
+  the pack into flash. The vertices, the faces' extents and the models'
+  sizes are worked in doubles and rounded once to a float, as the 68882
+  did. Its packs for every level of `tests/mem.txt` were the TT's byte
+  for byte, but for the header's version, id, check, sum and drops: after
+  a change to it, compare them again (`MDOPT=pack=DIR`). Every record is
+  read at its offsets by hand: check them against `bspfile.h` and
+  `modelgen.h` (a face's were 4 bytes out, which failed every level).
+- **The card's cache.** A pack made goes to `/quake/cache/<id>.PAK`, and
+  a level whose id and check match one there is loaded from it. The id
+  hashes the firmware's version, the paks' sizes and directories, and the
+  request; `FIRMWARE.TXT` holds the version that made the packs, and
+  another empties the folder. A pak copied deletes `FIRMWARE.TXT`, so the
+  packs of the copy it replaced go too. `scinfo`'s result says `made`, `from its
+  card` or `in its flash already`.
+- **The paks' copy** (`SC_Start`, in `main`): in user mode, before the
+  hunk is planned, through 16 KB of GEMDOS memory; each 2 KB command goes
+  through `Supexec`, as do HELLO and the waits. The TT stays at most
+  `MD_COPY_AHEAD` chunks ahead of what the card has written, so the
+  command queue never fills, and a retried chunk (a new token, so the
+  firmware runs it again) is let pass. HELLO again after each pak resets
+  the copy's state for the next.
+- **The box while the pack is made** (`SC_PackBox`, `VID_TT_Box`): about
+  20 s in Hatari with nothing else moving, when the TT made the pack,
+  which looked like a hang. Redrawn ten times a second it added 2 s to
+  the pack; twice a second, and then only its step and its bar, about
+  0.1 s. `SC_NewMap` shows the step and bar the firmware publishes
+  (`MD_ST_PACK_STEP`, `MD_ST_PACK_BAR`), and gives up after a minute with
+  neither moving.
 - **Skins at half size**: a texel of an alias model's skin, taken at
   half size, can be the colour of the unused area around the skin's
   pieces, where id's own drawing at full size takes the piece's. It
-  showed as blue pixels on the gun. `Pk_Skin` takes, for each texel, the
-  first of its block that isn't the skin's commonest colour, or failing
-  that, a neighbour's.
+  showed as blue pixels on the gun. `make_skin` (`md_build.c`) takes, for
+  each texel, the first of its block that isn't the skin's commonest
+  colour, or failing that, a neighbour's.
 - **Versions**: `sidecart/version.txt`; `tools/bump_version.sh` copies it
   to the firmware's other files and to `mdfw.ini`. A new firmware for
   Neil's hardware gets a new pre-release number.

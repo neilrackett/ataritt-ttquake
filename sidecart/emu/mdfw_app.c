@@ -10,6 +10,9 @@
  *                --md-option view=<dir>        write vNNNNN_WxH.raw views
  *                                              (a byte a pixel)
  *                --md-option view-every=<n>    every nth (default 1)
+ *                --md-option nosd=1            as if it had no SD card
+ *              The SD card is the folder --md-sd names (tools/hatari_tt.sh:
+ *              tmp/sd, or MDSD).
  */
 #include <stdio.h>
 #include <string.h>
@@ -61,7 +64,7 @@ static int app_init(void) {
   const uintptr_t rom4 = mdfw_rom4_base();
   mdfw_rom4_load(target_firmware, target_firmware_length);
   md_proto_init(rom4);
-  md_main_init(rom4);
+  md_main_init(rom4, !mdfw_option_int("nosd", 0));
   md_main_ready();
   return 0;
 }

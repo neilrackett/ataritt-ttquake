@@ -24,7 +24,7 @@ extern int tt_falcon;
 /* sys_tt.c: lean, with too little memory for the TT's own renderer, and
  * the Quake Accelerator drawing the view. The TT keeps of each level what
  * the game needs, and of each alias model all but its skins; the
- * accelerator's pack is read from the files (sc_pack_tt.c). There is no
+ * accelerator makes its pack from its own copies of the paks. There is no
  * surface cache or z buffer, and if the accelerator stops, so does the
  * game. -lean asks for it with memory enough. */
 extern int tt_lean;

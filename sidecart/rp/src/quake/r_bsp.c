@@ -28,8 +28,8 @@ int r_clipflags;
  * pieces it is cut into */
 #define MAX_BMODEL_VERTS 96
 #define MAX_BMODEL_EDGES 192
-static mvertex_t bverts[MAX_BMODEL_VERTS];
-static bedge_t bedges[MAX_BMODEL_EDGES];
+static mvertex_t bverts[MAX_BMODEL_VERTS] MD_ARENA(bverts);
+static bedge_t bedges[MAX_BMODEL_EDGES] MD_ARENA(bedges);
 static mvertex_t *pbverts;
 static bedge_t *pbedges;
 static int numbverts, numbedges;

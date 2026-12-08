@@ -21,8 +21,9 @@
 # (default: tmp, where tmp/ID1 holds the game data), MDFW (a SidecarT's
 # firmware built for EmuMD, such as sidecart/build/ttquake-accelerator.mdfw:
 # HATARI is then EmuMD's, or EMUMD_HATARI, and MD_FLAGS put the firmware on
-# the cartridge port) and MDOPT (its options, as key=value words, such as
-# view=DIR to save each view it draws).
+# the cartridge port), MDOPT (its options, as key=value words, such as
+# view=DIR to save each view it draws) and MDSD (the folder standing in for
+# its SD card; default tmp/sd).
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 DATA=${DATA:-$HERE/tmp}
 HATARI=${HATARI:-$(command -v hatari || echo /Applications/Hatari.app/Contents/MacOS/hatari)}
@@ -45,7 +46,9 @@ if [ -n "${MDFW:-}" ]; then
   HATARI=${EMUMD_HATARI:-$(ls -d "$HOME"/.cache/emumd/hatari-forks/*/build/src/Hatari.app/Contents/MacOS/Hatari \
     "$HOME"/.cache/emumd/hatari-forks/*/build/src/hatari 2>/dev/null | head -1)}
   [ -x "$HATARI" ] || { echo "No EmuMD Hatari: build it with sidecart/emu/emumd/tools/mdfw hatari" >&2; exit 1; }
-  MD_FLAGS=(--md-firmware "$MDFW")
+  MDSD=${MDSD:-$HERE/tmp/sd}
+  mkdir -p "$MDSD"
+  MD_FLAGS=(--md-firmware "$MDFW" --md-sd "$MDSD")
   for o in ${MDOPT:-}; do MD_FLAGS+=(--md-option "$o"); done
 fi
 HATARI_FLAGS=(--tos "$TOS" "${MACHINE_FLAGS[@]}" --mmu off --cpu-exact on --data-cache on

@@ -13,16 +13,18 @@ GIT_DIR=$(git rev-parse --git-dir)
 find "$GIT_DIR" -name "index.lock" -path "*modules*" -delete 2>/dev/null || true
 
 # Fetch the SDKs if this is a fresh clone, then pin the versions.
-for sm in pico-sdk pico-extras; do
+for sm in pico-sdk pico-extras fatfs-sdk; do
     if [ ! -e "$sm/.git" ]; then
         git submodule update --init --recursive "$sm"
     fi
 done
 (cd pico-sdk && git checkout -q tags/2.2.0 && git submodule update --init -q)
 (cd pico-extras && git checkout -q tags/sdk-2.2.0)
+(cd fatfs-sdk && git checkout -q 6bdb39f96fe8b897aff12bf3416e32515792e318)
 
 export PICO_SDK_PATH=$SIDECART_DIR/pico-sdk
 export PICO_EXTRAS_PATH=$SIDECART_DIR/pico-extras
+export FATFS_SDK_PATH=$SIDECART_DIR/fatfs-sdk
 
 cd rp
 

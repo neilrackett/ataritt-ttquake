@@ -14,8 +14,10 @@
 
 #include "r_local.h"
 
-edge_t r_edges[NUMEDGES], *edge_p, *edge_max;
-surf_t surfaces[NUMSURFS], *surface_p, *surf_max;
+edge_t r_edges[NUMEDGES] MD_ARENA(r_edges);
+edge_t *edge_p, *edge_max;
+surf_t surfaces[NUMSURFS] MD_ARENA(surfaces);
+surf_t *surface_p, *surf_max;
 
 /* surfaces[1] is the background, and the head of the active surface
  * stack; surfaces[0] is a dummy, as 0 means no surface in an edge */
@@ -23,7 +25,7 @@ surf_t surfaces[NUMSURFS], *surface_p, *surf_max;
 edge_t *newedges[MAXHEIGHT];
 edge_t *removeedges[MAXHEIGHT];
 
-static espan_t basespans[NUMSPANS];
+static espan_t basespans[NUMSPANS] MD_ARENA(basespans);
 static espan_t *span_p, *max_span_p;
 
 int r_currentkey;
