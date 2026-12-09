@@ -35,20 +35,65 @@ second, that the game quit, or an error (or `UNTIL`, a pattern for
 ## Scripts
 
 A script is TTQuake's command line, one or more words a line, as Quake
-takes it: `-condebug` logs the console, and `+` runs a console command
+takes it: `-condebug` logs the console (`ID1/QCONSOLE.LOG`, and what
+TTQuake prints to TOS in `TTQUAKE.LOG`), and `+` runs a console command
 once the game is up. Lines starting `#` are comments. A `.cfg` file with
 the same name beside the script becomes `ID1/AUTOEXEC.CFG` for the run,
 for commands that must come one after another, with `wait` between them.
 
 | Script | What it does |
 | --- | --- |
-| `demo1` | plays demo1 as a timedemo: its frames a second, and with `PROF=1` the profile to read |
+| `demo1` | plays demo1 as a timedemo, then quits: its frames a second, and with `PROF=1` the profile to read |
 | `play` | plays 100 frames of E1M1 (`ttbench`), walking and turning, with the game's logic and sound; every build plays the same game, frame for frame (`host_framerate`) |
 | `shots` | takes four screenshots of demo1, at frames 60, 160, 260 and 400, with the lights animated (`r_flatlightstyles 0`) as id's renderer draws them |
 | `mem` | loads the start map and each of the episode's levels in turn, and logs what each takes of the memory (`ttmem`) |
 | `save` | saves a game in E1M1, goes to the start map, loads the game again and takes a screenshot |
 | `menus` | opens each menu over E1M1 and takes a screenshot of it |
 | `levels` | takes screenshots of view sizes 120 and 70, the console over the game, E1M2 after `changelevel`, and E1M2 again after `kill` |
+
+## On a TT
+
+`make tttests` makes `dist/TESTS`: `RUNTESTS.TOS`, which runs the tests on
+a TT with no one there, the list it runs (`RUN.LST`, from `tests/run.lst`)
+and the scripts. Copy the folder beside `TTQUAKE.TOS`, and run
+`RUNTESTS.TOS` in it from the desktop.
+
+- It runs each test in `RUN.LST` in turn: a script's name, then any words
+  to add to its command line, such as `-nosidecart`. A script's `.cfg`
+  becomes `ID1\AUTOEXEC.CFG`, as in Hatari. Each must end the game:
+  `quit` at the end of its `.cfg`, `ttbench 100 quit` or
+  `timedemo demo1 quit`.
+- Before each test it waits five seconds, and Esc stops the run.
+- Each test's results go in a folder in `TESTS\RUNnn`, named by its place
+  in the list and its name (`01MEM`): `QCONSOLE.LOG`, `TTQUAKE.LOG` (what
+  TTQuake printed to TOS, such as its memory) and the `SHOT*.RAW`s.
+  `RUN.TXT` there gives the TOS, its cookies, the RAM free before each
+  test, and how each ended, with the lines worth reading from its logs.
+- The files the tests would change (`ID1`'s `.CFG` and `.SAV` files and
+  `QCONSOLE.LOG`, and the `SHOT*.RAW`s and `TTQUAKE.LOG` beside
+  `TTQUAKE.TOS`) wait in
+  `TESTS\KEEP`, and come back when the tests end or Esc stops them. Each
+  test starts without them, from Quake's defaults, as in Hatari.
+  `ARGS.TXT` isn't read, as the runner gives TTQuake its command line.
+- If a test hangs, reset the TT and run `RUNTESTS.TOS` again: it says that
+  test didn't end, keeps its log, and carries on with the next. Once every
+  test in the list has ended, the next run is `RUNnn` afresh.
+- With `-condebug`, TTQuake writes what it prints to TOS to `TTQUAKE.LOG`
+  as well, beside `TTQUAKE.TOS`, and doesn't wait for a key when it stops
+  at the start for want of memory. The runner first redirected TTQuake's
+  output to a file (`Fforce`), and on Neil's TT the file came back empty.
+- `RUNTESTS.TOS` stays in memory while TTQuake runs, in ST-RAM: TTQuake
+  has the TT-RAM it has on its own, and the cache in ST-RAM is 66K
+  smaller. In TT-RAM, in the first run on Neil's TT, it left 3536K free,
+  10K short of what lean needs, and every test stopped at the start.
+- Where TTQuake's code falls in the 68030's 16-byte cache lines moves its
+  time: demo1 took 1.8% longer in Hatari with it 2 bytes lower. TOS
+  loads a program at the start of the largest free block, and the runner
+  keeps the first few bytes of that block while TOS loads TTQuake, so
+  that its basepage is 14 bytes into a line, as when
+  `tools/test_hatari.sh` runs it. In Hatari it then lands where
+  `test_hatari.sh` puts it, and demo1 takes 0.2% longer, as the hunk and
+  ST-RAM are laid out differently with the runner there.
 
 ## TTQuake's commands
 
@@ -58,6 +103,7 @@ Beside Quake's own console commands, TTQuake has these for testing:
 | --- | --- |
 | `ttshot` | saves the screen on show and the palette as `SHOTnn.RAW`, beside the program; the test script turns them into PNGs (`tools/raw2png.py`) |
 | `ttbench FRAMES [quit]` | once the console has gone, plays FRAMES frames, walking forward for 20 and turning right for 9, round and round, and logs the frames a second; with `quit`, quits after |
+| `timedemo DEMO quit` | Quake's `timedemo`, which then quits |
 | `ttmem [all]` | logs the hunk's size, what its low and high ends hold, the most they have held together since the last `ttmem` (the least the hunk could be, as the cache gives way), what the cache holds and what is free, in the hunk and in the other RAM, and the most of the game's stack used so far; with `all`, every block and cache entry |
 
 ## Checking the drawing

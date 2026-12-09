@@ -1,0 +1,24 @@
+# Copyright (C) 2026 Neil Rackett
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The tests RUNTESTS.TOS (runtests_tt.c) runs on a TT, in this order: a
+# test's name, then any arguments to add to its command line (NAME.txt).
+# NAME.cfg, if there is one, is its AUTOEXEC.CFG. Lines starting # are
+# comments.
+#
+# With the Quake Accelerator, if it is there: lean on a TT with 4 MB of
+# TT-RAM. mem runs twice, as the second time each level's pack is on the
+# SD card.
+mem
+mem
+save
+levels
+shots
+menus
+play
+demo1
+# With the TT drawing. With 4 MB of TT-RAM, these only say how much more
+# memory they need.
+play -nosidecart
+demo1 -nosidecart
+shots -nosidecart

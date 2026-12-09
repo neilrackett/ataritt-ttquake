@@ -25,9 +25,9 @@ lessons that the docs don't: read the docs for what things are.
   reason.
 - **Folders**: objects in `build/`; only what the TT needs in `dist/`
   (`TTQUAKE.TOS`, and `PAK0.PAK` in `dist/ID1`), and the SidecarT's
-  firmware (`<uuid>.uf2` and `.json`, from `make -C sidecart build`); the
-  download, the
-  unpacked data (`tmp/ID1`), test runs (`tmp/runs`) and TOS images
+  firmware (`<uuid>.uf2` and `.json`, from `make -C sidecart build`), and
+  the tests to run on a TT (`dist/TESTS`, from `make tttests`); the
+  download, the unpacked data (`tmp/ID1`), test runs (`tmp/runs`) and TOS images
   (`tmp/tos`) in `tmp/`. Nothing points at other checkouts on Neil's
   computer.
 - **id's code stays id's**: change it inside `#ifdef TTQUAKE`, with id's
@@ -74,6 +74,15 @@ keep timings at 16 MHz, so they compare. `MACHINE=falcon` runs a Falcon
 with 14 MB and a 68882, from TOS 4.04 in `tmp/tos`: run `shots` on both
 after a change to the drivers, and compare each with a build known to be
 right, as a Falcon's shots come out as a TT's.
+
+**On Neil's TT** the tests run with no one there: `make tttests` makes
+`dist/TESTS`, whose `RUNTESTS.TOS` runs those in `tests/run.lst` and
+keeps each one's logs and shots in `TESTS\RUNnn` (`docs/testing.md`). A
+test must end the game to run there (`quit`). Ask Neil for the `RUNnn`
+folder: `RUN.TXT` in it is the summary, with what TTQuake printed to TOS
+(`TTQUAKE.LOG`, which `-condebug` writes). `RUNTESTS.TOS` loads into
+ST-RAM and must take none of TT-RAM: in the first run it was in TT-RAM,
+and the lean hunk was 10K short.
 
 **Before keeping a change to the renderer**, run `shots` and compare its
 PNGs with a build known to be right (`docs/testing.md`). Fixed point moves
@@ -152,7 +161,18 @@ game, not by Hatari's frames a second alone.
   (`r_draw_tt.S`) no place was clearly better, so they take 0, as do the
   sound and the hull test, which weren't timed. The C still moves: a
   change worth less than about 1% to it can't be told from where it
-  happens to land.
+  happens to land. And `.balign 16` is from the start of the program's
+  text, which TOS loads at the start of the largest free block: run from
+  Hatari's desktop, as `test_hatari.sh` runs it and as `TT_PAD` was
+  timed, TTQuake's basepage and text are 14 bytes into a line. 2 bytes
+  lower, demo1 took 1.8% longer. `RUNTESTS.TOS` keeps the first few bytes
+  of that block while TOS loads TTQuake, to put it 14 bytes in: in
+  Hatari at `test_hatari.sh`'s address, where demo1 took 0.2% longer, as
+  the hunk and ST-RAM are laid out differently. Padding TTQuake's
+  environment, whose copy TOS makes first, moved it in Hatari but not on
+  Neil's TT, where the copy went to a hole lower in TT-RAM. From a TT's
+  desktop TTQuake lands where it lands: the log's `program at` gives the
+  address.
 - **Spans** (`d_scan_tt.S`): perspective every 16 pixels. A span's set-up
   took longer than its pixels, so the row terms carry from one span to the
   next (a surface's spans come a row apart, bottom up), and the last
@@ -357,11 +377,15 @@ which stands.
 With less, and the Quake Accelerator, TTQuake runs lean (`tt_lean`): the
 TT keeps only what the game needs, and 2 MB of ST-RAM and 4 MB of TT-RAM
 play every level. The hunk is then 2952K of TT-RAM and the cache has
-1391K of ST-RAM besides (`Cache_Arena`, `zone.c`). A level takes 1.5 to
-1.9 MB of the hunk's low end, and the most the hunk holds is while it
-loads a model that the cache let go, so it depends on the levels before:
-2.21 MB in `tests/mem.txt` (E1M3), and 2.23 MB (E1M4) with the smaller
-hunk the 224 KB stack left. Until the cartridge made the packs itself,
+1391K of ST-RAM besides (`Cache_Arena`, `zone.c`). Besides the hunk,
+TTQuake takes 1114K of TT-RAM lean (its program, lean's stack and
+`LIB_NEEDS`), so lean needs 3546K of TT-RAM free. Hatari has 4065K free;
+Neil's TT, with its AUTO folder and desk accessories, 3593K (3536K in
+`RUN01`, with `RUNTESTS.TOS` in TT-RAM), and 1766K of ST-RAM. A level
+takes 1.5 to 1.9 MB of the hunk's low end, and the most the hunk holds
+is while it loads a model that the cache let go, so it depends on the
+levels before: 2.21 MB in `tests/mem.txt` (E1M3), and 2.23 MB (E1M4)
+with the smaller hunk the 224 KB stack left. Until the cartridge made the packs itself,
 the TT made them, at the hunk's top, and that was the most: 2.45 MB;
 then each model read whole, 2.35 MB. `LEAN_HUNK` (`sys_tt.c`) is 2432K,
 151 KB over the most held, as 2.5 MB was 159 KB over 2.35 MB, and
@@ -522,6 +546,28 @@ first.
 
 ## On the real TT
 
-TTQuake has been run in Hatari only, as a TT and as a Falcon. Nothing has
-been measured on Neil's TT yet. The SidecarT's firmware has been run in
-EmuMD only.
+TTQuake first ran on Neil's TT on 9 December 2026, through
+`RUNTESTS.TOS` (`tmp/RUN01`, not kept in Git): TOS 3.06, 2 MB of ST-RAM
+and 4 MB of TT-RAM, lean, with the Quake Accelerator v0.9.0-beta.3.
+Every test with the accelerator ran and quit.
+
+| Test | Frames a second |
+| --- | --- |
+| `play` (`ttbench 100`) | 13.74 |
+| `demo1` | 11.4 |
+| `shots` (with its pauses for the shots) | 9.5 |
+
+- The cartridge made a level's pack from its SD card in 14.3 to 14.7 s
+  (E1M7's, 594 KB, in 8.9 s), and took 0.0 s for a level whose pack was
+  in flash already. What of that is the card and what is the flash isn't
+  known yet: EmuMD's flash takes no time.
+- Its pictures were EmuMD's: of the 23 shots of `save`, `levels`, `shots`
+  and `menus`, four differed in one pixel of the view, a dark colour one
+  step out, and two in the menu's blinking cursor.
+- 3593K of TT-RAM was free to TTQuake, and 1766K of ST-RAM (Memory,
+  above).
+- TTQuake's basepage was 4 bytes into a cache line, not 14: the runner
+  padded TTQuake's environment then, which didn't move it there ("Where
+  code lands moves its time").
+- Not yet run there: TTQuake drawing the view itself, which needs more
+  TT-RAM than 4 MB, and a Falcon.

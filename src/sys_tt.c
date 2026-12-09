@@ -485,6 +485,37 @@ void Sys_Error (char *error, ...)
 	sys_leave (1);
 }
 
+/* What TTQuake prints to TOS, before the game starts and after it ends:
+ * with -condebug, to TTQUAKE.LOG beside TTQUAKE.TOS as well, for
+ * tests/runtests_tt.c. It redirected TTQuake's output to a file of its own
+ * at first (Fforce), and on Neil's TT that file came back empty. */
+#define SAY_LOG	"TTQUAKE.LOG"
+static int say_log;
+
+void TT_Say (const char *fmt, ...)
+{
+	static char text[512];		// the cartridge's text is up to 256
+	va_list argptr;
+	long fh;
+
+	va_start (argptr, fmt);
+	vsnprintf (text, sizeof (text), fmt, argptr);
+	va_end (argptr);
+	fputs (text, stdout);
+	fflush (stdout);
+	if (!say_log)
+		return;
+	fh = Fopen (SAY_LOG, 1);
+	if (fh < 0)
+		fh = Fcreate (SAY_LOG, 0);
+	if (fh >= 0)
+	{
+		Fseek (0, fh, SEEK_END);
+		Fwrite (fh, strlen (text), text);
+		Fclose (fh);
+	}
+}
+
 void Sys_Printf (char *fmt, ...)
 {
 	va_list argptr;
@@ -608,6 +639,15 @@ int tt_lean;
 #define VDO_TT		2
 #define VDO_FALCON	3
 
+/* For a message to be read before the program ends: a key, unless
+ * -condebug, as tests/runtests_tt.c runs the tests with no one there (the
+ * message goes to TTQUAKE.LOG) */
+static void wait_key (void)
+{
+	if (!COM_CheckParm ("-condebug"))
+		Cconin ();
+}
+
 /* A Falcon without an FPU doesn't get this far: MiNTLib's start-up, built
  * for one, says the program needs a 68881 or higher and stops. */
 static void check_machine (void)
@@ -617,16 +657,16 @@ static void check_machine (void)
 	if (Getcookie (C__VDO, &vdo) != C_FOUND ||
 			((vdo >> 16) != VDO_TT && (vdo >> 16) != VDO_FALCON))
 	{
-		printf ("Sorry, TTQuake needs an Atari TT or Falcon.\r\n");
-		Cconin ();
+		TT_Say ("Sorry, TTQuake needs an Atari TT or Falcon.\r\n");
+		wait_key ();
 		exit (1);
 	}
 	tt_falcon = (vdo >> 16) == VDO_FALCON;
 	Getcookie (C__CPU, &cpu);
 	if (cpu < 30)
 	{
-		printf ("TTQuake needs a 68030.\r\n");
-		Cconin ();
+		TT_Say ("TTQuake needs a 68030.\r\n");
+		wait_key ();
 		exit (1);
 	}
 }
@@ -712,19 +752,19 @@ static void too_little (long hunk, long lean_hunk, long lean_both, int accel)
 	if (accel)
 	{
 		lean_short (lean, lean_hunk, lean_both);
-		printf ("TTQuake needs %s to run with the Quake Accelerator.\r\n",
+		TT_Say ("TTQuake needs %s to run with the Quake Accelerator.\r\n",
 				lean);
 	}
 	else if (!lean_short (lean, lean_hunk, lean_both))
-		printf ("TTQuake needs %ldK more %s, or the Quake Accelerator.\r\n",
+		TT_Say ("TTQuake needs %ldK more %s, or the Quake Accelerator.\r\n",
 				short_k (MINIMUM_MEMORY, hunk), hunk_mode ? "TT-RAM" :
 				"ST-RAM");
 	else
-		printf ("TTQuake needs %ldK more %s, or %s and the Quake"
+		TT_Say ("TTQuake needs %ldK more %s, or %s and the Quake"
 				" Accelerator.\r\n", short_k (MINIMUM_MEMORY, hunk),
 				hunk_mode ? "TT-RAM" : "ST-RAM", lean);
-	printf ("See neilrackett.com/atarist for more information.\r\n");
-	Cconin ();
+	TT_Say ("See neilrackett.com/atarist for more information.\r\n");
+	wait_key ();
 	exit (1);
 }
 
@@ -754,8 +794,6 @@ int main (int argc, char **argv)
 	 * planned, that took 88 KB from the hunk. */
 	__set_binmode (stdout, 1);
 
-	check_machine ();
-
 	if (argc <= 1)
 	{
 		read_args_file (argv[0]);
@@ -766,6 +804,10 @@ int main (int argc, char **argv)
 		}
 	}
 	COM_InitArgv (argc, argv);
+	say_log = COM_CheckParm ("-condebug");
+	if (say_log)
+		Fdelete (SAY_LOG);
+	check_machine ();		// after the arguments, for -condebug
 
 	/* the Quake Accelerator, if there is one, before the game takes the
 	 * screen: the first time, it gets a copy of the paks */
@@ -792,16 +834,16 @@ int main (int argc, char **argv)
 	game_stack = TT_AllocAny (tt_stack_size);
 	if (!game_stack)
 	{
-		printf ("Couldn't allocate the stack.\r\n");
-		Cconin ();
+		TT_Say ("Couldn't allocate the stack.\r\n");
+		wait_key ();
 		exit (1);
 	}
 	memset (game_stack, STACK_FILL, tt_stack_size);
 	base = alloc_mode (size, hunk_mode);
 	if (!base)
 	{
-		printf ("Couldn't allocate %ldK for the hunk.\r\n", size / 1024);
-		Cconin ();
+		TT_Say ("Couldn't allocate %ldK for the hunk.\r\n", size / 1024);
+		wait_key ();
 		exit (1);
 	}
 
@@ -821,7 +863,7 @@ int main (int argc, char **argv)
 	old_term = (void (*) (void))Setexc (0x102, (void *)term_handler);
 	speaker_off ();
 
-	printf ("TTQuake: %ldK for the hunk at %08lx, %ldK for the cache at"
+	TT_Say ("TTQuake: %ldK for the hunk at %08lx, %ldK for the cache at"
 			" %08lx, program at %08lx%s\r\n", size / 1024, (long)base,
 			arena ? arena_size / 1024 : 0, (long)arena, (long)main,
 			tt_lean ? ", lean" : "");
@@ -832,10 +874,10 @@ int main (int argc, char **argv)
 	Super ((void *)old_ssp);
 	if (quit_code)
 	{
-		printf ("\r\nSys_Error: %s\r\n", sys_error_text);
+		TT_Say ("\r\nSys_Error: %s\r\n", sys_error_text);
 		if (!COM_CheckParm ("-condebug"))
 		{
-			printf ("Press a key.\r\n");
+			TT_Say ("Press a key.\r\n");
 			Cconin ();
 		}
 	}

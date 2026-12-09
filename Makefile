@@ -14,6 +14,9 @@
 #   make emutest TEST=tests/play.txt
 #                  a test script headless with a SidecarT, likewise; the
 #                  run is tmp/runs/sc and the script's name, or NAME
+#   make tttests   dist/TESTS, the tests to run on a TT: RUNTESTS.TOS
+#                  (tests/runtests_tt.c), the list it runs (tests/run.lst)
+#                  and the tests; copy the folder beside TTQUAKE.TOS
 #
 # Built with the gcc 13 mintelf cross compiler from atarist-toolkit-docker.
 # Run on the host, this Makefile runs the build in the toolkit through
@@ -25,7 +28,7 @@ CC := m68k-atari-mintelf-gcc
 NM := m68k-atari-mintelf-nm
 
 .DEFAULT_GOAL := all
-.PHONY: all clean play test emu emutest
+.PHONY: all clean play test emu emutest tttests
 
 TEST ?= tests/demo1.txt
 EMUFW := $(CURDIR)/sidecart/build/ttquake-accelerator.mdfw
@@ -51,7 +54,7 @@ ifeq ($(shell command -v $(CC) 2>/dev/null),)
 # Not in the toolchain container: run the build there
 export STCMD_NO_TTY = 1
 export STCMD_QUIET = 1
-all clean:
+all clean tttests:
 	stcmd make $(MAKEOVERRIDES) $@
 
 else
@@ -106,6 +109,21 @@ build/xpad.o: $(XPAD)/xpad.c $(XPAD)/xpad.h Makefile
 build/%.o: src/%.S Makefile
 	mkdir -p build
 	$(CC) $(ASFLAGS) -c -o $@ $<
+
+# The tests to run on a TT, in dist/TESTS. RUNTESTS.TOS is built for any
+# 68000 and needs no FPU, and loads into ST-RAM and takes none of TT-RAM,
+# which TTQuake's hunk wants; the names are 8.3 in capitals, as TOS shows
+# them.
+TESTKIT := dist/TESTS
+
+tttests: all $(TESTKIT)/RUNTESTS.TOS
+	cp tests/run.lst $(TESTKIT)/RUN.LST
+	for f in tests/*.txt tests/*.cfg; do \
+		n=$$(basename $$f | tr a-z A-Z); cp $$f $(TESTKIT)/$$n; done
+
+$(TESTKIT)/RUNTESTS.TOS: tests/runtests_tt.c Makefile
+	mkdir -p $(TESTKIT)
+	$(CC) -m68000 -O2 -Wall -Wl,--mno-altram,--mno-altalloc -o $@ $<
 
 # Assembly listings on demand, e.g. stcmd make build/d_scan.s
 build/%.s: src/%.c $(HDR)

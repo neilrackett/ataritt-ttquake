@@ -432,7 +432,7 @@ static qboolean SC_CopyPak (int i, byte *buf)
 
 	if (Sys_FileOpenRead (pakpath[i], &h) < 0)
 	{
-		printf ("Can't open %s\r\n", pakpath[i]);
+		TT_Say ("Can't open %s\r\n", pakpath[i]);
 		return false;
 	}
 	while (Cconis ())	// keys pressed while it started
@@ -444,7 +444,7 @@ static qboolean SC_CopyPak (int i, byte *buf)
 		got = cp_size - offset < COPYBUF ? cp_size - offset : COPYBUF;
 		if (Sys_FileRead (h, buf, got) != got)
 		{
-			printf ("\r\nCan't read %s\r\n", pakpath[i]);
+			TT_Say ("\r\nCan't read %s\r\n", pakpath[i]);
 			Sys_FileClose (h);
 			return false;
 		}
@@ -467,7 +467,7 @@ static qboolean SC_CopyPak (int i, byte *buf)
 		}
 		if (Cconis () && (Cnecin () & 0xFF) == 27)
 		{
-			printf ("\r\nCancelled\r\n");
+			TT_Say ("\r\nCancelled\r\n");
 			Sys_FileClose (h);
 			return false;
 		}
@@ -480,16 +480,16 @@ static qboolean SC_CopyPak (int i, byte *buf)
 	}
 	if (!rc && cp_state == MD_CS_DONE)
 	{
-		printf ("\rCopied %s to your SD card in %lu s%20s\r\n", name,
+		TT_Say ("\rCopied %s to your SD card in %lu s%20s\r\n", name,
 				(cp_now - t0 + 100) / 200, "");
 		return true;
 	}
 	if (rc == CP_SILENT)
-		printf ("\r\nThe Quake Accelerator stopped answering\r\n");
+		TT_Say ("\r\nThe Quake Accelerator stopped answering\r\n");
 	else
 	{
 		Supexec (SC_HelloText);
-		printf ("\r\n%s\r\n", hello_text);
+		TT_Say ("\r\n%s\r\n", hello_text);
 	}
 	return false;
 }
@@ -542,7 +542,7 @@ long SC_Start (void)
 	{
 		// "Quake Accelerator v...: ID1/PAK0.PAK not on SD card"
 		if ((hello_paksok & all) != all)
-			printf ("%s\r\n", hello_text);
+			TT_Say ("%s\r\n", hello_text);
 		if ((hello_paksok & all) != all && (hello_caps & MD_CAP_PAK_COPY))
 		{
 			for (i = 0; i < numpaks; i++)

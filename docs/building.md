@@ -65,6 +65,7 @@ through `stcmd`:
 | `make test TEST=tests/demo1.txt` | compiles, then runs a test script headless in Hatari (see [Testing](testing.md)) |
 | `make emu` | compiles, builds the SidecarT's firmware for EmuMD, then plays it in a window of EmuMD's Hatari, with the firmware drawing the view |
 | `make emutest TEST=tests/play.txt` | the same, but runs a test script headless (see [Testing](testing.md#a-sidecart)) |
+| `make tttests` | compiles, then makes `dist/TESTS`, the tests to run on a TT with `RUNTESTS.TOS` (see [Testing](testing.md#on-a-tt)) |
 | `make build/d_scan.s` | the compiler's assembly listing of a source file |
 
 `OPTFLAGS` adds to the compiler's options. `-DTT_CSPANS`, `-DTT_CSURF`,

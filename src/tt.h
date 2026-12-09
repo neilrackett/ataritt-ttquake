@@ -57,6 +57,9 @@ long TT_StackUsed (void);		/* the most of it used yet */
  * program ends any other way: puts the machine back as it was */
 void TT_Restore (void);
 
+/* printf to TOS, and with -condebug to TTQUAKE.LOG too (sys_tt.c) */
+void TT_Say (const char *fmt, ...) __attribute__ ((format (printf, 1, 2)));
+
 /* vid_tt.c (and its part in vid.h) */
 void VID_TT_Restore (void);
 void VID_TT_Box (const char *title, const char *text, int done);	/* of 256 */

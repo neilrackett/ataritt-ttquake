@@ -22,6 +22,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 void CL_FinishTimeDemo (void);
 
+#ifdef TTQUAKE
+static qboolean	td_quit;	// TTQuake: timedemo DEMO quit
+#endif
+
 /*
 ==============================================================================
 
@@ -335,6 +339,14 @@ void CL_FinishTimeDemo (void)
 	if (!time)
 		time = 1;
 	Con_Printf ("%i frames %5.1f seconds %5.1f fps\n", frames, time, frames/time);
+#ifdef TTQUAKE
+	if (td_quit)
+	{
+		td_quit = false;
+		key_dest = key_console;		// quit, not the menu that asks
+		Cbuf_AddText ("quit\n");
+	}
+#endif
 }
 
 /*
@@ -349,11 +361,22 @@ void CL_TimeDemo_f (void)
 	if (cmd_source != src_command)
 		return;
 
+#ifdef TTQUAKE
+// TTQuake: timedemo DEMO quit quits once the demo is timed, as ttbench
+// FRAMES quit does, so that a test on a TT ends (tests/runtests_tt.c)
+	td_quit = Cmd_Argc() == 3 && !Q_strcmp (Cmd_Argv(2), "quit");
+	if (Cmd_Argc() != 2 && !td_quit)
+#else
 	if (Cmd_Argc() != 2)
+#endif
 	{
 		Con_Printf ("timedemo <demoname> : gets demo speeds\n");
 		return;
 	}
+#ifdef TTQUAKE
+	if (td_quit)
+		Cmd_TokenizeString (va ("timedemo %s", Cmd_Argv(1)));	// for CL_PlayDemo_f
+#endif
 
 	CL_PlayDemo_f ();
 	
