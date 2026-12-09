@@ -297,7 +297,7 @@ before anything else, and if it answers, TTQuake runs lean (`tt_lean`,
 A level then takes 1.5 to 1.9 MB of the hunk's low end. The most the
 hunk holds is while a level loads a model: 2.23 MB at most, for E1M4
 (`ttmem`). So lean needs a hunk of 2432K, and 3456K with the cache. With
-2 MB of ST-RAM and 4 MB of TT-RAM, the hunk is 2.8 MB of TT-RAM and the
+2 MB of ST-RAM and 4 MB of TT-RAM, the hunk is 2.9 MB of TT-RAM and the
 cache has 1.4 MB of ST-RAM besides, and every level loads. With less,
 TTQuake says how many K more it needs, and of which RAM, with the
 accelerator and without, and stops.

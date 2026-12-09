@@ -290,6 +290,34 @@ game, not by Hatari's frames a second alone.
   stays at 1: each frame shows a tenth of a second of the game, as at 10
   frames a second, where in real time a monster moves four times as far
   between frames.
+- **A Falcon without an FPU**, as most were sold, would need a build of
+  its own in soft float. One was tried in December 2026, and not kept:
+  - **The build:** TTQuake's C with `-m68030 -msoft-float`, linked with
+    `-m68000 -msoft-float`. MiNTLib's `m68020-60` libraries use the FPU,
+    and `-msoft-float` alone still picks them. `TT_CHULL` was set, as the
+    hull test's slanted planes use the 68882, and `TT_FRound`
+    (`m68k_tt.h`) was rewritten in C.
+  - **The times:** a Falcon at 16 MHz, priced by `fpucost.py` with the
+    68882's clocks and the long multiplies' doubled for 16 MHz.
+
+    | ms a frame | 68882 | soft float |
+    | --- | --- | --- |
+    | `demo1` | 834 | 2,330 |
+    | `play` | 511 | 1,323 |
+    | `play` with the Quake Accelerator | 80 | 276 |
+  - **Where the time went:** two thirds of the soft float's frame was
+    GCC's float routines. A third of the frame was doubles, nearly all of
+    them libm's `sin` and `cos` (`AngleVectors`, `CalcGunAngle`,
+    `V_CalcRefdef`). Another third was floats: the hull tests,
+    `SV_AddToFatPVS`, `BoxOnPlaneSide`, and 110,000 compares in 100
+    frames, each a call.
+  - **What might win it back:** a table of sines (the angles are already
+    1/65536 of a turn when sent); the hull test's assembly, with its
+    slanted planes in soft float; and compares by `Q_FORDER`. A guess,
+    untried: `play` with the accelerator at 130 to 150 ms.
+  - **Until then:** `check_machine` (`sys_tt.c`) doesn't look for an FPU
+    (the `_FPU` cookie). On a Falcon without one, TTQuake stops with
+    bombs at its first float instruction.
 
 ## Memory
 
@@ -315,7 +343,7 @@ byte for byte. With 8 MB, the most the hunk then holds in a level is
 which stands.
 With less, and the Quake Accelerator, TTQuake runs lean (`tt_lean`): the
 TT keeps only what the game needs, and 2 MB of ST-RAM and 4 MB of TT-RAM
-play every level. The hunk is then 2861K of TT-RAM and the cache has
+play every level. The hunk is then 2958K of TT-RAM and the cache has
 1391K of ST-RAM besides (`Cache_Arena`, `zone.c`). A level takes 1.5 to
 1.9 MB of the hunk's low end, and the most the hunk holds is while it
 loads a model that the cache let go, so it depends on the levels before:
@@ -328,6 +356,17 @@ then each model read whole, 2.35 MB. `LEAN_HUNK` (`sys_tt.c`) is 2432K,
 desk accessories and AUTO folder programs take some of the 2+4 MB. Short
 of either, TTQuake says how many K more it needs, and of which RAM. Look
 at "the most held" after a change to what a level loads.
+MiNTLib set up its time zone, 72 KB of TT-RAM, the most it took, the
+first time it turned a file's date into a time: in an `fstat`, as when
+TTQuake first created a file, or wrote to TOS's console, a text stream to
+MiNTLib. When a pak was copied to the cartridge's card, before the hunk
+was planned, that took 88 KB from the hunk. TTQuake has no use for the
+local time: `sys_tt.c` has its own `mktime`, `tzset`, `timezone` and
+`tzname`, in UTC, so MiNTLib's `localtime.o` isn't linked, and `stdout`
+is binary (`main`). MiNTLib then takes nothing once the hunk is made, and
+`LIB_NEEDS` fell from 96K to 24K. To see what MiNTLib takes, trace GEMDOS
+(Hatari's `--trace gemdos`) for its `Malloc`s; the link map's cross
+reference (`-Wl,-Map=FILE,--cref`) shows what pulls in a library's object.
 Before lean, a build that kept a second hunk in ST-RAM and left out the
 textures' largest mips still couldn't load `start` with 2 and 4 MB: what
 drawing needs had to go. The cartridge makes a level's pack from the

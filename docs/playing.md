@@ -169,7 +169,7 @@ that.
   TT-RAM, or 4 MB of TT-RAM with the Quake Accelerator.
   The program and Quake's memory go in TT-RAM; the screens and the sound's
   buffer in ST-RAM, and what they leave of it holds sounds and models.
-- Quake takes the largest block of free memory, less 96 KB, or as many MB
+- Quake takes the largest block of free memory, less 24 KB, or as many MB
   as `-mem` says. For the TT to draw, it needs at least 5.3 MB, and a
   level takes 5 to 6 MB, with its sounds and models. With 8 MB of TT-RAM,
   every level of the shareware episode loads; with 16 MB, each

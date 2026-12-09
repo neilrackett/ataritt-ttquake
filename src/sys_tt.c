@@ -16,6 +16,7 @@
 
 #include <errno.h>
 #include <setjmp.h>
+#include <time.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <mint/osbind.h>
@@ -107,8 +108,53 @@ void *TT_AllocST (long size)
  * low pages (vid_tt.c) and 16 KB (snd_tt.c), with some to spare */
 #define ST_NEEDS	(384 * 1024L)
 
-/* and what MiNTLib's own allocations take of TT-RAM, if there is any */
-#define LIB_NEEDS	(96 * 1024L)
+/* and what MiNTLib's own allocations take of TT-RAM, if there is any, once
+ * the hunk is made: none in save or a demo (a trace of GEMDOS), as its 8 KB
+ * pool, taken before, holds its files and buffers. Room for its next 16 KB,
+ * and more; short of it, its Malloc takes ST-RAM, which ST_NEEDS leaves
+ * some of. It was 96 KB, when it set up the time zone (below). */
+#define LIB_NEEDS	(24 * 1024L)
+
+/* MiNTLib's time zone (localtime.o), left out: TTQuake has no use for the
+ * local time, and MiNTLib set it up the first time it turned a file's date
+ * into a time, in an fstat, as when TTQuake first created a file (the log,
+ * config.cfg, a save): 72 KB of TT-RAM, the most MiNTLib took. These are
+ * all that the rest of MiNTLib asks of it (unixtime.o, gettimeofday.o,
+ * strftime.o), and take every time as UTC. */
+long timezone = 0;
+char *tzname[2] = {"UTC", "UTC"};
+
+void tzset (void)
+{
+}
+
+/* the days from 1 January 1970 to year y, month m (1 to 12), day d */
+static long days_from_civil (long y, int m, int d)
+{
+	long era, yoe, doy;
+
+	y -= m <= 2;
+	era = (y >= 0 ? y : y - 399) / 400;
+	yoe = y - era * 400;
+	doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+	return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+}
+
+time_t mktime (struct tm *tm)
+{
+	long y = tm->tm_year + 1900L, days;
+	int m = tm->tm_mon % 12;
+
+	y += tm->tm_mon / 12;
+	if (m < 0)
+		m += 12, y--;
+	days = days_from_civil (y, m + 1, 1) + tm->tm_mday - 1;
+	tm->tm_wday = (int)((days % 7 + 11) % 7);	// 1970-01-01 a Thursday
+	tm->tm_yday = (int)(days - days_from_civil (y, 1, 1));
+	tm->tm_isdst = 0;
+	return (time_t)(days * 86400 + tm->tm_hour * 3600L + tm->tm_min * 60L +
+			tm->tm_sec);
+}
 
 /* The memory: the hunk in the larger of TT-RAM and the ST-RAM the screens
  * and the sound leave, and the cache in the other too (Cache_Arena): on a
@@ -597,6 +643,13 @@ int main (int argc, char **argv)
 	long size;
 	byte *base, *arena;
 	int accel;
+
+	/* stdout in binary mode, as TTQuake writes its own CR LF: to MiNTLib
+	 * the console is a text stream, and each write to one did an fstat,
+	 * which set up MiNTLib's time zone (above) the first time. When a pak
+	 * copied to the Quake Accelerator's card printed before the hunk was
+	 * planned, that took 88 KB from the hunk. */
+	__set_binmode (stdout, 1);
 
 	check_machine ();
 
