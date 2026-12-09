@@ -56,6 +56,8 @@ void R_ClearParticles(void) {
   for (int i = 0; i < MAX_PARTICLES; i++)
     particles[i].next = (int16_t)(i + 1 < MAX_PARTICLES ? i + 1 : -1);
   r_partleft = 0;
+  R_SeedRand();
+  avelocities_made = false;
 }
 
 /* true for those an effect leaves out */

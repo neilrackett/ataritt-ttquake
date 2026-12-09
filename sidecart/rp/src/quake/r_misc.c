@@ -137,8 +137,14 @@ int BoxOnPlaneSide(const vec3_t emins, const vec3_t emaxs, const mplane_t *p) {
 }
 
 /* The particles' random numbers: the C library's rand() is a call into
- * newlib's reentrancy, and nothing here needs to match the TT's. */
-static uint32_t s_rand = 0x12345678u;
+ * newlib's reentrancy, and nothing here needs to match the TT's. They
+ * start afresh with each level (R_ClearParticles), as the TT's game's do:
+ * the cartridge isn't reset with the TT, so they carried on from the runs
+ * before, and a shot's particles differed from one run to the next. */
+#define R_RAND_SEED 0x12345678u
+static uint32_t s_rand = R_RAND_SEED;
+
+void R_SeedRand(void) { s_rand = R_RAND_SEED; }
 
 uint32_t R_Rand(void) {
   s_rand ^= s_rand << 13;

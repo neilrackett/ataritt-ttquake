@@ -283,6 +283,7 @@ void R_ConcatRotations(float in1[3][3], float in2[3][3], float out[3][3]);
 void R_ConcatTransforms(float in1[3][4], float in2[3][4], float out[3][4]);
 int BoxOnPlaneSide(const vec3_t emins, const vec3_t emaxs, const mplane_t *p);
 uint32_t R_Rand(void);
+void R_SeedRand(void);
 
 /* r_bsp.c */
 void R_RenderWorld(void);

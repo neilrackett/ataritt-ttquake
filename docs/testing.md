@@ -90,10 +90,14 @@ and the scripts. Copy the folder beside `TTQUAKE.TOS`, and run
   time: demo1 took 1.8% longer in Hatari with it 2 bytes lower. TOS
   loads a program at the start of the largest free block, and the runner
   keeps the first few bytes of that block while TOS loads TTQuake, so
-  that its basepage is 14 bytes into a line, as when
-  `tools/test_hatari.sh` runs it. In Hatari it then lands where
-  `test_hatari.sh` puts it, and demo1 takes 0.2% longer, as the hunk and
-  ST-RAM are laid out differently with the runner there.
+  that its basepage is 12 bytes into a line. From Hatari's desktop, as
+  `tools/test_hatari.sh` runs it, it is 14 bytes in, but Neil's TT
+  starts every program on a 4-byte boundary (a resident program whose
+  XBRA id is `PALN`), and 12 was the fastest of 0, 4, 8
+  and 12 in Hatari. With TTQuake drawing the view, demo1 takes 1.7%
+  longer there than at 14; with the cartridge drawing it, the four took
+  the same time, and 14 took 1.8% longer. If three tries can't put the
+  basepage there, the runner says where it is.
 
 ## TTQuake's commands
 

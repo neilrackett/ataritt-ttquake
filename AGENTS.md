@@ -165,12 +165,17 @@ game, not by Hatari's frames a second alone.
   text, which TOS loads at the start of the largest free block: run from
   Hatari's desktop, as `test_hatari.sh` runs it and as `TT_PAD` was
   timed, TTQuake's basepage and text are 14 bytes into a line. 2 bytes
-  lower, demo1 took 1.8% longer. `RUNTESTS.TOS` keeps the first few bytes
-  of that block while TOS loads TTQuake, to put it 14 bytes in: in
-  Hatari at `test_hatari.sh`'s address, where demo1 took 0.2% longer, as
-  the hunk and ST-RAM are laid out differently. Padding TTQuake's
-  environment, whose copy TOS makes first, moved it in Hatari but not on
-  Neil's TT, where the copy went to a hole lower in TT-RAM. From a TT's
+  lower, demo1 took 1.8% longer. Neil's TT can't put it there: a resident
+  program that hooks GEMDOS with the XBRA id `PALN` starts every
+  program on a 4-byte boundary, so TTQuake is 0, 4, 8 or 12 bytes
+  in, wherever the memory below leaves it. `RUNTESTS.TOS` keeps the
+  first few bytes of the largest block while TOS loads TTQuake, to put
+  it 12 bytes in, the fastest of those in Hatari: with TTQuake drawing
+  the view, demo1 took 1.7% longer than at 14, and up to 1.1% longer
+  again at the others. `TT_PAD` was timed at 14, so a TT like Neil's
+  might gain by timing it again at 12. With the cartridge drawing the
+  view the TT runs other code: the four took the same time, 14 took 1.8%
+  longer, and on Neil's TT 4 and 12 gave the same times. From a TT's
   desktop TTQuake lands where it lands: the log's `program at` gives the
   address.
 - **Spans** (`d_scan_tt.S`): perspective every 16 pixels. A span's set-up
@@ -540,6 +545,12 @@ first.
   showed as blue pixels on the gun. `make_skin` (`md_build.c`) takes, for
   each texel, the first of its block that isn't the skin's commonest
   colour, or failing that, a neighbour's.
+- **The cartridge isn't reset with the TT.** It runs from power on, so
+  what it keeps carries on from one run of TTQuake to the next. Its
+  particles' random numbers did: in Neil's second run on his TT, a shot's
+  particles were where the run before had left them, not EmuMD's, which
+  starts afresh with Hatari. They now start afresh with each level
+  (`R_ClearParticles`), as the TT's game's do.
 - **Versions**: `sidecart/version.txt`; `tools/bump_version.sh` copies it
   to the firmware's other files and to `mdfw.ini`. A new firmware for
   Neil's hardware gets a new pre-release number.
@@ -566,8 +577,8 @@ Every test with the accelerator ran and quit.
   step out, and two in the menu's blinking cursor.
 - 3593K of TT-RAM was free to TTQuake, and 1766K of ST-RAM (Memory,
   above).
-- TTQuake's basepage was 4 bytes into a cache line, not 14: the runner
-  padded TTQuake's environment then, which didn't move it there ("Where
-  code lands moves its time").
+- TTQuake's basepage was 4 bytes into a cache line, not 14, and in a
+  second run (`tmp/RUN02`) 12 ("Where code lands moves its time"). The
+  times were the same in both: `play` 7.3 s and `demo1` 85.3 s.
 - Not yet run there: TTQuake drawing the view itself, which needs more
   TT-RAM than 4 MB, and a Falcon.

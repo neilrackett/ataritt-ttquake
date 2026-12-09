@@ -424,16 +424,18 @@ static int find_run (void)
 }
 
 /* Where TTQuake's code lands moves its time (AGENTS.md), by where it falls
- * in the 68030's 16-byte cache lines. Run from Hatari's desktop, as
- * tools/test_hatari.sh runs it and as TT_PAD was tuned, its basepage is
- * BP_LINE bytes into a line. TOS loads a program at the start of the
- * largest free block, so the runner keeps the first few bytes of that
- * block (a spacer) while TOS loads TTQuake, to put it there too. (Padding
- * TTQuake's environment moved it in Hatari, as the environment's copy
- * went just before it, but not on Neil's TT, where the copy went to a
- * hole lower down.) demo1 then took 0.2% longer in Hatari than from
- * test_hatari.sh, at the same address, and 1.8% longer 2 bytes lower. */
-#define BP_LINE		14
+ * in the 68030's 16-byte cache lines. TOS loads a program at the start of
+ * the largest free block, so the runner keeps the first few bytes of that
+ * block (a spacer) while TOS loads TTQuake, to put its basepage BP_LINE
+ * bytes into a line, wherever the memory below leaves it. From Hatari's
+ * desktop, as tools/test_hatari.sh runs it and as TT_PAD was tuned, it is
+ * 14 bytes in, but on Neil's TT a resident program (its XBRA id is PALN)
+ * starts every program on a 4-byte boundary, so the runner aims
+ * at a multiple of 4. Of those, 12 was the fastest in Hatari with TTQuake
+ * drawing the view: demo1 took 1.7% longer than at 14, and up to 1.1%
+ * longer again at the others. With the cartridge drawing it, they took
+ * the same time. */
+#define BP_LINE		12
 static long spacer_size;	/* the bytes last needed */
 static long loaded_at;		/* where TTQuake was last loaded */
 
