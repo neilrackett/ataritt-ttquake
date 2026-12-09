@@ -9,7 +9,7 @@ Quake for the Atari TT & Falcon, by [Neil Rackett](https://neilrackett.com/atari
 Quake, the 1996 first-person shooter, on an Atari TT!
 
 TTQuake is the full single player shareware episode of id Software's Quake for
-the Atari TT030 with optional Quake Accelerator for [SidecarTridge Multi-device](https://store.sidecartridge.com/products/sidecartridge-multi-device).
+the Atari TT030 with optional (but recommended) Quake Accelerator for [SidecarTridge Multi-device](https://store.sidecartridge.com/products/sidecartridge-multi-device).
 
 A TT is not quite as fast as the Pentium PCs Quake was created for, so it's
 been optimised for the 68030 to enable you to play the whole episode: the start

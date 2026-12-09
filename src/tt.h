@@ -60,6 +60,13 @@ void TT_Restore (void);
 /* vid_tt.c (and its part in vid.h) */
 void VID_TT_Restore (void);
 void VID_TT_Box (const char *title, const char *text, int done);	/* of 256 */
+void VID_TT_SplashEnd (void);	/* from game_main, once Host_Init is done */
+
+/* splash_tt.c, made by tools/png2splash.py: the splash's colours, and its
+ * pixels as (count, colour) runs */
+extern const int splash_w, splash_h, splash_colours, splash_rle_bytes;
+extern const unsigned char splash_palette[][3];
+extern const unsigned char splash_rle[];
 
 /* in_tt.c */
 void IN_TT_Restore (void);

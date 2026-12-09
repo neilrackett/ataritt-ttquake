@@ -290,6 +290,19 @@ game, not by Hatari's frames a second alone.
   stays at 1: each frame shows a tenth of a second of the game, as at 10
   frames a second, where in real time a monster moves four times as far
   between frames.
+- **A level's load** held the screen for 10 s and more in Hatari after
+  "Playing demo from demo1.dem": E1M3's, lean, 9.7 s from there to
+  `R_NewMap`'s end. Two things took most of it. id's loop to resample the
+  sounds from 11025 Hz read `sc->width` from memory each sample, as a
+  store of a byte might have changed it: 5.2 s. And MiNTLib's `fread`,
+  unbuffered, made 18 GEMDOS calls each time: a byte and the rest, and
+  four times its test for a terminal (an `Fcntl` and three `Fseek`s).
+  An alias model is read about 128 bytes at a time (`Mod_ReadNext`), so
+  the models' 2,300 reads were 42,000 calls. Hatari answers GEMDOS for
+  nothing, and a TT's TOS doesn't. The 8-bit sounds now take a loop of
+  their own (`snd_mem.c`), and the files go through GEMDOS itself
+  (`sys_tt.c`), a read smaller than 4 KB through a buffer: 6.1 s. Trace
+  GEMDOS (`--trace gemdos`) after a change to how a file is read.
 - **A Falcon without an FPU**, as most were sold, would need a build of
   its own in soft float. One was tried in December 2026, and not kept:
   - **The build:** TTQuake's C with `-m68030 -msoft-float`, linked with
@@ -343,7 +356,7 @@ byte for byte. With 8 MB, the most the hunk then holds in a level is
 which stands.
 With less, and the Quake Accelerator, TTQuake runs lean (`tt_lean`): the
 TT keeps only what the game needs, and 2 MB of ST-RAM and 4 MB of TT-RAM
-play every level. The hunk is then 2958K of TT-RAM and the cache has
+play every level. The hunk is then 2952K of TT-RAM and the cache has
 1391K of ST-RAM besides (`Cache_Arena`, `zone.c`). A level takes 1.5 to
 1.9 MB of the hunk's low end, and the most the hunk holds is while it
 loads a model that the cache let go, so it depends on the levels before:

@@ -66,6 +66,24 @@ void ResampleSfx (sfx_t *sfx, int inrate, int inwidth, byte *data)
 			((signed char *)sc->data)[i]
 			= (int)( (unsigned char)(data[i]) - 128);
 	}
+#ifdef TTQUAKE
+	else if (inwidth == 1 && sc->width == 1)
+	{
+// TTQuake: 8 bits to 8, as every sound in PAK0 is, at the general case's
+// steps. Its loop read sc->width from memory each sample, as a store of a
+// byte might have changed it, and took twice as long: 5.2 s of E1M3's
+// load in Hatari.
+		signed char	*out = (signed char *)sc->data;
+
+		samplefrac = 0;
+		fracstep = stepscale*256;
+		for (i=0 ; i<outcount ; i++)
+		{
+			*out++ = data[samplefrac >> 8] - 128;
+			samplefrac += fracstep;
+		}
+	}
+#endif
 	else
 	{
 // general case

@@ -40,6 +40,7 @@ rewritten does one or more of these:
 | `src/snd_mix_tt.S` | the sound mixer's inner loops |
 | `src/world_tt.S` | a clip hull's contents at a point, for the game's physics |
 | `src/tt.h` | what the TT's drivers share |
+| `src/splash_tt.c` | the nr_ splash as it starts, made from `tools/splash.png` by `tools/png2splash.py` |
 | `src/sc_tt.c` | a SidecarT drawing the 3D view: finding it and copying the paks to it, each level, each frame's records, the copy |
 | `src/sc_pack_tt.c` | what a level's pack for the SidecarT holds, and where its files are |
 | `src/sc_cart_tt.S` | the SidecarT's commands, and copying its view to the screen |
@@ -237,7 +238,8 @@ fast the build starts. Starting afresh, every build plays the same game.
 
 Quake's mixer runs as on a PC, into a 16 KB buffer in ST-RAM that the
 TT's DMA sound plays in a loop, 8-bit mono at 12517 Hz (`snd_tt.c`). Sounds
-are loaded as 8-bit. The mixer's two inner loops are assembly
+are loaded as 8-bit, and resampled from 11025 Hz as they load, in a loop
+of their own for 8 bits to 8, as all of PAK0's are (`snd_mem.c`). The mixer's two inner loops are assembly
 (`snd_mix_tt.S`). Each frame, whether each sound is out of earshot, as
 most of a level's torches are, is found in integers (`snd_dma.c`).
 
@@ -266,7 +268,10 @@ unpacked it, 1.4 MB for `start`; TTQuake reads it a lump at a time, and
 its textures one at a time (`Mod_LoadBrushModel`, `model.c`). An alias
 model is read as it is parsed, its frames straight to where they are
 kept, not whole into the hunk first, which was 192 KB for the player
-(`Mod_LoadAliasModel`).
+(`Mod_LoadAliasModel`). The files are read through GEMDOS, not MiNTLib's
+stdio, whose unbuffered `fread` made 18 GEMDOS calls each time; a read
+smaller than 4 KB goes through a buffer, as a model is read about 128
+bytes at a time (`sys_tt.c`).
 
 The game runs on a stack of its own, 224 KB (80 KB lean, below), as id's
 renderer keeps its largest arrays there; id's buffer for warping the

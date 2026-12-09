@@ -197,96 +197,198 @@ FILE IO
 ===============================================================================
 */
 
-#define MAX_HANDLES 16
-static FILE *sys_handles[MAX_HANDLES];
+/*
+ * The files go through GEMDOS itself, not MiNTLib's stdio. An fread of
+ * the pak, unbuffered, was 18 GEMDOS calls: a byte and the rest, and four
+ * times MiNTLib's test for a terminal (an Fcntl and three Fseeks). An
+ * alias model is read in pieces of about 128 bytes (Mod_ReadNext): 598 of
+ * them for the zombie. A read smaller than the buffer goes through it, so
+ * the pieces come from a few reads; a larger one goes straight to where
+ * it is kept.
+ */
+#define MAX_HANDLES	16
+#define READ_BUF	4096
+
+typedef struct
+{
+	int		used;
+	short	fd;		// GEMDOS's handle
+	long	pos;	// where the next read or write is
+	long	at;		// where GEMDOS has the file
+} sysfile_t;
+
+static sysfile_t sys_files[MAX_HANDLES];
+static byte read_buf[READ_BUF];	// read_len bytes of read_h's file, from read_pos
+static int read_h = -1;
+static long read_pos, read_len;
 
 static int findhandle (void)
 {
 	int i;
 
 	for (i = 1; i < MAX_HANDLES; i++)
-		if (!sys_handles[i])
+		if (!sys_files[i].used)
 			return i;
 	Sys_Error ("out of handles");
 	return -1;
 }
 
-static int filelength (FILE *f)
+/* Quake's path for GEMDOS, its slashes backslashes */
+static char *tos_path (char *path, char *out)
 {
-	int pos, end;
+	int i;
 
-	pos = ftell (f);
-	fseek (f, 0, SEEK_END);
-	end = ftell (f);
-	fseek (f, pos, SEEK_SET);
-	return end;
+	for (i = 0; path[i] && i < MAX_OSPATH - 1; i++)
+		out[i] = path[i] == '/' ? '\\' : path[i];
+	out[i] = 0;
+	return out;
+}
+
+/* GEMDOS's place in the file moved to where the next read or write is */
+static qboolean sys_place (sysfile_t *f)
+{
+	if (f->at != f->pos)
+		f->at = Fseek (f->pos, f->fd, SEEK_SET);
+	return f->at == f->pos;
+}
+
+/* count bytes at f->pos into dest; the number read */
+static long sys_read (sysfile_t *f, void *dest, long count)
+{
+	long n;
+
+	if (!sys_place (f))
+		return 0;
+	n = Fread (f->fd, count, dest);
+	if (n < 0)
+	{
+		f->at = -1;		// not known
+		return 0;
+	}
+	f->at += n;
+	return n;
 }
 
 int Sys_FileOpenRead (char *path, int *hndl)
 {
-	FILE *f;
+	char name[MAX_OSPATH];
+	sysfile_t *f;
+	long fd;
 	int i;
 
 	i = findhandle ();
-	f = fopen (path, "rb");
-	if (!f)
+	fd = Fopen (tos_path (path, name), 0);
+	if (fd < 0)
 	{
 		*hndl = -1;
 		return -1;
 	}
-	/* Quake reads its pak files in large pieces: no stdio buffer to copy
-	 * them through */
-	setvbuf (f, NULL, _IONBF, 0);
-	sys_handles[i] = f;
+	f = &sys_files[i];
+	f->used = 1;
+	f->fd = fd;
+	f->pos = 0;
+	f->at = Fseek (0, fd, SEEK_END);
 	*hndl = i;
-	return filelength (f);
+	return f->at;
 }
 
 int Sys_FileOpenWrite (char *path)
 {
-	FILE *f;
+	char name[MAX_OSPATH];
+	sysfile_t *f;
+	long fd;
 	int i;
 
 	i = findhandle ();
-	f = fopen (path, "wb");
-	if (!f)
-		Sys_Error ("Error opening %s: %s", path, strerror (errno));
-	sys_handles[i] = f;
+	fd = Fcreate (tos_path (path, name), 0);
+	if (fd < 0)
+		Sys_Error ("Error opening %s: GEMDOS error %ld", path, fd);
+	f = &sys_files[i];
+	f->used = 1;
+	f->fd = fd;
+	f->pos = f->at = 0;
 	return i;
 }
 
 void Sys_FileClose (int handle)
 {
-	fclose (sys_handles[handle]);
-	sys_handles[handle] = NULL;
+	Fclose (sys_files[handle].fd);
+	sys_files[handle].used = 0;
+	if (read_h == handle)
+		read_h = -1;
 }
 
 void Sys_FileSeek (int handle, int position)
 {
-	fseek (sys_handles[handle], position, SEEK_SET);
+	sys_files[handle].pos = position;
 }
 
 int Sys_FileRead (int handle, void *dest, int count)
 {
-	return fread (dest, 1, count, sys_handles[handle]);
+	sysfile_t *f = &sys_files[handle];
+	byte *d = dest;
+	long n, done = 0;
+
+	// what the buffer has
+	if (handle == read_h && f->pos >= read_pos && f->pos < read_pos + read_len)
+	{
+		n = read_pos + read_len - f->pos;
+		if (n > count)
+			n = count;
+		memcpy (d, read_buf + (f->pos - read_pos), n);
+		f->pos += n;
+		d += n;
+		count -= n;
+		done = n;
+	}
+	if (count >= READ_BUF)
+	{
+		n = sys_read (f, d, count);
+		f->pos += n;
+		done += n;
+	}
+	else if (count > 0)
+	{
+		read_h = handle;
+		read_pos = f->pos;
+		read_len = sys_read (f, read_buf, READ_BUF);
+		n = read_len < count ? read_len : count;
+		memcpy (d, read_buf, n);
+		f->pos += n;
+		done += n;
+	}
+	return done;
 }
 
 int Sys_FileWrite (int handle, void *data, int count)
 {
-	return fwrite (data, 1, count, sys_handles[handle]);
+	sysfile_t *f = &sys_files[handle];
+	long n;
+
+	if (read_h == handle)
+		read_h = -1;
+	if (!sys_place (f))
+		return 0;
+	n = Fwrite (f->fd, count, data);
+	if (n < 0)
+	{
+		f->at = -1;
+		return 0;
+	}
+	f->pos = f->at += n;
+	return n;
 }
 
 int Sys_FileTime (char *path)
 {
-	FILE *f;
+	char name[MAX_OSPATH];
+	long fd;
 
-	f = fopen (path, "rb");
-	if (f)
-	{
-		fclose (f);
-		return 1;
-	}
-	return -1;
+	fd = Fopen (tos_path (path, name), 0);
+	if (fd < 0)
+		return -1;
+	Fclose (fd);
+	return 1;
 }
 
 void Sys_mkdir (char *path)
@@ -552,6 +654,7 @@ static void game_main (void)
 	if (setjmp (quit_jmp))
 		return;
 	Host_Init (&parms);
+	VID_TT_SplashEnd ();	// up 3 seconds at least
 	oldtime = Sys_FloatTime ();
 	for (;;)
 	{

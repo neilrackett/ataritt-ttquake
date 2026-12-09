@@ -103,6 +103,9 @@ static unsigned short old_st_palette[16];
 static unsigned long old_palette[256];
 static unsigned long hw_palette[256];	// as the registers take it
 static int palette_changed;
+static int splash_up;			// the splash (splash_show) on screen
+static unsigned long splash_clock;	// TT_HZ200 as it went up
+static void splash_show (void);
 
 // the conversions for the layout and vid_scanlines: a run of canvas rows,
 // and of the 3D view's; and how SC_CopyRows lays the view's rows
@@ -271,12 +274,19 @@ static unsigned short tt_word (int r, int g, int b)
 	return (r << 8) | (g << 4) | b;
 }
 
+/* a palette register's word from 8 bits of each of red, green and blue:
+ * the TT's registers take 4 bits of each, a Falcon's 6 */
+static unsigned long hw_word (int r, int g, int b)
+{
+	if (tt_falcon)
+		return ((unsigned long)(r & 0xFC) << 24) |
+				((unsigned long)(g & 0xFC) << 16) | (b & 0xFC);
+	return tt_word (r, g, b);
+}
+
 /*
 ================
 VID_SetPalette
-
-The TT's registers take 4 bits of each of red, green and blue; a Falcon's
-take 6
 ================
 */
 void VID_SetPalette (unsigned char *palette)
@@ -284,11 +294,7 @@ void VID_SetPalette (unsigned char *palette)
 	int i;
 
 	for (i = 0; i < 256; i++, palette += 3)
-		if (tt_falcon)
-			hw_palette[i] = ((unsigned long)(palette[0] & 0xFC) << 24) |
-					((unsigned long)(palette[1] & 0xFC) << 16) | (palette[2] & 0xFC);
-		else
-			hw_palette[i] = tt_word (palette[0], palette[1], palette[2]);
+		hw_palette[i] = hw_word (palette[0], palette[1], palette[2]);
 	palette_changed = 1;
 }
 
@@ -554,9 +560,8 @@ void VID_Init (unsigned char *palette)
 	shown = 0;
 	flip_clock = TT_FRCLOCK;
 
-	VID_SetPalette (palette);
-	write_palette ();
-	mark_all ();
+	VID_SetPalette (palette);	// written as the splash goes
+	splash_show ();
 }
 
 /*
@@ -643,6 +648,56 @@ static void convert_runs (byte *dst, int y0, int y1, int x0, int x1, int bit)
 
 /*
 ================
+The splash
+
+nr_ (splash_tt.c), on the page on screen in its own colours as soon as
+the mode is set, while Host_Init loads the rest, as atarist-reminiscence
+shows it. VID_Update leaves the screen alone until VID_TT_SplashEnd has
+held it 3 seconds; what the 2D draws meanwhile is converted after.
+================
+*/
+static void splash_show (void)
+{
+	unsigned long words[256];
+	const unsigned char *p = splash_rle, *end = splash_rle + splash_rle_bytes;
+	byte *dst = canvas + (CANVAS_H - splash_h) / 2 * CANVAS_W;
+	byte *last = dst + splash_h * CANVAS_W;
+	int i;
+
+	// its rows are the canvas's width, so the runs go on from row to row
+	for ( ; p < end && dst + p[0] <= last; p += 2)
+	{
+		memset (dst, p[1], p[0]);
+		dst += p[0];
+	}
+	mark_all ();
+	convert_runs (page[shown], 0, CANVAS_H, 0, CANVAS_W, 1 << shown);
+	memset (canvas, 0, CANVAS_W * CANVAS_H);
+	mark_all ();
+
+	for (i = 0; i < 256; i++)
+	{
+		p = splash_palette[i < splash_colours ? i : 0];
+		words[i] = hw_word (p[0], p[1], p[2]);
+	}
+	put_palette (words);
+	splash_up = 1;
+	splash_clock = TT_HZ200;
+}
+
+void VID_TT_SplashEnd (void)
+{
+	if (!splash_up)
+		return;
+	while (TT_HZ200 - splash_clock < 3 * 200)
+		;
+	splash_up = 0;
+	palette_changed = 1;	// Quake's, with the next page
+	mark_all ();
+}
+
+/*
+================
 compose_row
 
 A canvas row inside the view, put together at full width: the 3D under
@@ -713,6 +768,9 @@ void VID_Update (vrect_t *rects)
 	byte *dst;
 	int y, y0, y1, hy, start;
 	int bus = 0;
+
+	if (splash_up)
+		return;		// the screen is the splash's until VID_TT_SplashEnd
 
 	// the page went off screen at the VBL after the flip: wait for it
 	while (TT_FRCLOCK == flip_clock)
