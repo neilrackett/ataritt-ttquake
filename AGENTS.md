@@ -568,17 +568,43 @@ Every test with the accelerator ran and quit.
 | `demo1` | 11.4 |
 | `shots` (with its pauses for the shots) | 9.5 |
 
-- The cartridge made a level's pack from its SD card in 14.3 to 14.7 s
-  (E1M7's, 594 KB, in 8.9 s), and took 0.0 s for a level whose pack was
-  in flash already. What of that is the card and what is the flash isn't
-  known yet: EmuMD's flash takes no time.
+- The cartridge took 0.0 s for a level whose pack was in flash already.
+  In `RUN01` and `RUN02` the packs came from the card, made in an earlier
+  run, in 13.8 to 14.8 s (E1M7's, 594 KB, in 8.9 s): 15 ms a KB. The
+  firmware of the third run (`tmp/RUN03`, v0.9.0-beta.4) was new, so it
+  made them afresh, in 18.3 to 19.5 s (E1M7's in 11.3 s): a pack from
+  the card took three quarters of the time of making one. Both write the
+  flash, and its erase was a 4 KB sector at a time: the pack starts 32 KB
+  into one of the flash's 64 KB blocks, and `md_pack_begin` lined its
+  blocks up with the pack's offsets, not the flash's. v0.9.0-beta.5
+  erases the flash's blocks; its times on the TT aren't known yet.
 - Its pictures were EmuMD's: of the 23 shots of `save`, `levels`, `shots`
   and `menus`, four differed in one pixel of the view, a dark colour one
-  step out, and two in the menu's blinking cursor.
+  step out, and two in the menu's blinking cursor. With v0.9.0-beta.4 a
+  shot's particles were EmuMD's too, which in `RUN02` they hadn't been
+  (The SidecarT: lessons).
+- `sc_stats 1` (`RUN03`) gave the RP2040's time to draw a frame, and how
+  long the TT waited for it, each over 100 frames:
+  - In `play` the RP2040 took 29 ms a frame, and the TT waited 2.7 ms of
+    its 73: in the game the TT sets the rate.
+  - In `demo1` the RP2040 took 38 to 58 ms a frame, 46 on average, and
+    the TT waited 13 ms of its 84: in busy scenes the RP2040 counts too.
+  - The RP2040 draws a frame from when `VID_Update` sends it until the
+    next `VID_Update` waits for it, while the TT runs the next frame. So
+    time saved between the two, the game's among it, counts only as far
+    as the TT takes longer than the RP2040; time saved in `VID_Update`'s
+    own work, the copy and the 2D put over the view, counts every frame.
+  - The counts and overflows were EmuMD's: more than 320 particles in
+    `demo1`'s explosions, and one frame over the 1216 edges.
+- With `con_notifytime 0`, as the `sc_stats` runs had it, `demo1` took
+  81.6 s, against 85.3 s: the messages over the view
+  (`compose_row_sc`) cost at least 3.8 ms a frame.
 - 3593K of TT-RAM was free to TTQuake, and 1766K of ST-RAM (Memory,
   above).
 - TTQuake's basepage was 4 bytes into a cache line, not 14, and in a
   second run (`tmp/RUN02`) 12 ("Where code lands moves its time"). The
-  times were the same in both: `play` 7.3 s and `demo1` 85.3 s.
+  times were the same in both: `play` 7.3 s and `demo1` 85.3 s. In
+  `RUN03` the runner put it 12 bytes in, as it aims to, and the times
+  were the same again.
 - Not yet run there: TTQuake drawing the view itself, which needs more
   TT-RAM than 4 MB, and a Falcon.

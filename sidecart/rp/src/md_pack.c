@@ -91,12 +91,16 @@ bool md_pack_begin(uint32_t size, md_progress_t progress) {
   /* The old pack goes: its header first, so a pack cut short by a
    * power-off is never taken for whole. */
   s_id = 0;
+  /* A 64 KB block wherever the flash has a whole one: a block's erase
+   * takes a few times a sector's, for 16 sectors. The blocks are the
+   * flash's, not the pack's, as the pack starts 32 KB into one: taken from
+   * the pack's offsets, every block was erased a sector at a time. */
   const uint32_t len = (size + SECTOR - 1u) & ~(SECTOR - 1u);
   for (uint32_t off = 0; off < len;) {
-    uint32_t step = BLOCK - (off & (BLOCK - 1u));
-    if (off + step > len) step = len - off;
-    if ((off & (BLOCK - 1u)) || step < BLOCK) step = SECTOR;
-    flash_erase(flash_offset(off), step);
+    const uint32_t at = flash_offset(off);
+    const uint32_t step =
+        !(at & (BLOCK - 1u)) && len - off >= BLOCK ? BLOCK : SECTOR;
+    flash_erase(at, step);
     off += step;
     if (progress) progress(MD_PS_ERASING, off < size ? off : size, size);
   }

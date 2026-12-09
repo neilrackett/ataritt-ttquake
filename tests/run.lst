@@ -17,6 +17,11 @@ shots
 menus
 play
 demo1
+# With sc_stats: how long the RP2040 takes to draw a frame, and how long
+# the TT waits for it. con_notifytime 0 keeps the stats off the screen:
+# putting them over the view slowed demo1.
+play +sc_stats 1 +con_notifytime 0
+demo1 +sc_stats 1 +con_notifytime 0
 # With the TT drawing. With 4 MB of TT-RAM, these only say how much more
 # memory they need.
 play -nosidecart

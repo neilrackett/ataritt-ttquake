@@ -76,8 +76,9 @@ and the scripts. Copy the folder beside `TTQUAKE.TOS`, and run
   test starts without them, from Quake's defaults, as in Hatari.
   `ARGS.TXT` isn't read, as the runner gives TTQuake its command line.
 - If a test hangs, reset the TT and run `RUNTESTS.TOS` again: it says that
-  test didn't end, keeps its log, and carries on with the next. Once every
-  test in the list has ended, the next run is `RUNnn` afresh.
+  test didn't end, keeps its log, and carries on with the next. Once a run
+  has ended, the next is `RUNnn` afresh, even if tests have been added to
+  `RUN.LST` since.
 - With `-condebug`, TTQuake writes what it prints to TOS to `TTQUAKE.LOG`
   as well, beside `TTQUAKE.TOS`, and doesn't wait for a key when it stops
   at the start for want of memory. The runner first redirected TTQuake's

@@ -396,8 +396,28 @@ static int test_done (int i)
 	return exists (p);
 }
 
-/* the run to carry on, the last if it has tests left, or a new one; true
- * if carried on */
+#define ENDED	"The tests have ended"
+
+/* whether run's RUN.TXT ends with ENDED: a run that ended isn't carried
+ * on, though the list has tests it hasn't */
+static int run_ended (void)
+{
+	char p[MAX_PATH];
+	long fh, n;
+
+	join (p, run, "RUN.TXT");
+	if ((fh = Fopen (p, 0)) < 0)
+		return 0;
+	n = Fseek (0, fh, 2);			/* from the end: its size */
+	Fseek (n > 128 ? n - 128 : 0, fh, 0);
+	n = Fread (fh, 128, buf);
+	Fclose (fh);
+	buf[n > 0 ? n : 0] = 0;
+	return strstr (buf, ENDED) != NULL;
+}
+
+/* the run to carry on, the last if it was cut short with tests left, or a
+ * new one; true if carried on */
 static int find_run (void)
 {
 	int i, n, num, last = 0;
@@ -414,9 +434,10 @@ static int find_run (void)
 	if (last)
 	{
 		format (run, sizeof (run), "TESTS\\RUN%02d", last);
-		for (i = 0; i < numtests; i++)
-			if (!test_done (i))
-				return 1;
+		if (!run_ended ())
+			for (i = 0; i < numtests; i++)
+				if (!test_done (i))
+					return 1;
 	}
 	format (run, sizeof (run), "TESTS\\RUN%02d", last + 1);
 	Dcreate (run);
@@ -619,7 +640,7 @@ static int wait_esc (int i)
 
 static void header (int carried)
 {
-	unsigned int d = Tgetdate (), t = Tgettime ();
+	unsigned int d = Tgetdate () & 0xffff, t = Tgettime () & 0xffff;
 	int i, j;
 	char c;
 
@@ -691,7 +712,7 @@ int main (void)
 		out ("\r\nStopped. RUNTESTS.TOS carries on from %s when run again.\r\n",
 				tests[i].name);
 	else
-		out ("\r\nThe tests have ended: their results are in %s.\r\n", run);
+		out ("\r\n" ENDED ": their results are in %s.\r\n", run);
 	Fclose (runlog);
 	runlog = -1;
 	Cconws ("Press a key.\r\n");
