@@ -40,7 +40,7 @@ To try it first, `make play` plays it in [Hatari](https://www.hatari-emu.org).
 
 ## Controls
 
-Supports keyboard, mouse, joystick or a [Xpad](https://neilrackett.com/atarist/atarist-xpad) controller:
+Supports keyboard, mouse, joystick and [Xpad](https://neilrackett.com/atarist/atarist-xpad) controllers:
 
 | Input                                     | Gamepad                      | Action                                             |
 | ----------------------------------------- | ---------------------------- | -------------------------------------------------- |
@@ -75,7 +75,7 @@ the rest.
 
 - Falcon with a 68881 or 68882 FPU
 - 7MB free RAM; _or_
-- 5MB free RAM with Quake Accelerator.
+- 5MB free RAM with Quake Accelerator
 
 ### Quake Accelerator
 
