@@ -1,6 +1,6 @@
 # TTQuake with Quake Accelerator
 
-<img src="./docs/images/ttquake.png" alt="TTQuake playing the Necropolis, the shareware episode's third level, in TT low resolution" width="640" height="480"/>
+<img src="./docs/images/ttquake.gif" alt="TTQuake playing the Necropolis, the shareware episode's third level, in TT low resolution: an Ogre attacks in a torchlit corridor" width="640" height="480"/>
 
 Quake for the Atari TT & Falcon, by [Neil Rackett](https://neilrackett.com/atarist)
 
@@ -9,7 +9,8 @@ Quake for the Atari TT & Falcon, by [Neil Rackett](https://neilrackett.com/atari
 Quake, the 1996 first-person shooter, on an Atari TT!
 
 TTQuake is the full single player shareware episode of id Software's Quake for
-the Atari TT030 with optional (but recommended) Quake Accelerator for [SidecarTridge Multi-device](https://store.sidecartridge.com/products/sidecartridge-multi-device).
+the Atari TT with optional (but highly recommended) Quake Accelerator for
+[SidecarTridge Multi-device](https://store.sidecartridge.com/products/sidecartridge-multi-device).
 
 A TT is not quite as fast as the Pentium PCs Quake was created for, so it's
 been optimised for the 68030 to enable you to play the whole episode: the start
@@ -62,19 +63,29 @@ the rest.
 
 ## System requirements
 
-- Atari TT030 with 2MB ST-RAM and
+### Atari TT
+
+- Atari TT with 2MB ST-RAM and
   - 8MB or more of TT-RAM; _or_
   - 4MB of TT-RAM with Quake Accelerator
 - A VGA or colour monitor
 - About 19MB of hard disk space
 
-It also runs on a Falcon030 with a 68881 or 68882 and about 7MB of free
-RAM, or 5MB with Quake Accelerator.
+### Atari Falcon
 
-A [SidecarTridge Multi-device](https://sidecartridge.com) with
-[Quake Accelerator](sidecart/README.md) acts as a GPU to accelerate 3D rendering.
-It needs about 30MB free on its microSD card, where TTQuake copies the
-game's data the first time.
+- Falcon with a 68881 or 68882 FPU
+- 7MB free RAM; _or_
+- 5MB free RAM with Quake Accelerator.
+
+### Quake Accelerator
+
+The best way to play TTQuake is with the [Quake Accelerator](sidecart/README.md),
+which acts as a GPU to accelerate 3D rendering.
+
+- [SidecarTridge Multi-device](https://sidecartridge.com)
+- 30MB free on your microSD card
+
+TTQuake automatically copies the game data it needs on first time.
 
 ## Installing
 

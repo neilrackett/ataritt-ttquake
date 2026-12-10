@@ -593,14 +593,26 @@ first.
 TTQuake first ran on Neil's TT on 9 December 2026, through
 `RUNTESTS.TOS` (`tmp/RUN01`, not kept in Git): TOS 3.06, 2 MB of ST-RAM
 and 4 MB of TT-RAM, lean, with the Quake Accelerator v0.9.0-beta.3.
-Every test with the accelerator ran and quit.
+Every test with the accelerator ran and quit, and has in each run since.
 
-| Test | Frames a second |
-| --- | --- |
-| `play` (`ttbench 100`) | 13.74 |
-| `demo1` | 11.4 |
-| `shots` (with its pauses for the shots) | 9.5 |
+| Frames a second | `RUN01` | `RUN04` |
+| --- | --- | --- |
+| `play` (`ttbench 100`) | 13.74 | 14.26 |
+| `demo1` | 11.4 | 12.0 |
+| `shots` (with its pauses for the shots) | 9.5 | 10.0 |
 
+- `RUN04` (10 December, `tmp/RUN04`) ran v0.9.0-beta.5, and the build
+  that converts only the groups the 2D drew in and the status bar's that
+  changed, and keeps the cvars of the last names asked for (The 68030:
+  lessons). Against `RUN03`:
+  - `demo1` took 80.9 s, against 85.3: 4.5 ms a frame less. With
+    `con_notifytime 0`, 79.0 s against 81.6: 2.7 ms a frame, nearly all
+    of it the status bar's, as a timedemo runs no QuakeC.
+  - `play` took 7.0 s, against 7.3: 2.7 ms a frame less.
+  - Its shots were `RUN03`'s byte for byte, but for the blinking cursors
+    of the console and the menus.
+  - The most held in each level rose by the status bar's copy, 15 KB:
+    E1M4's, the most, was 2,351,056 bytes, as in Hatari.
 - The cartridge took 0.0 s for a level whose pack was in flash already.
   In `RUN01` and `RUN02` the packs came from the card, made in an earlier
   run, in 13.8 to 14.8 s (E1M7's, 594 KB, in 8.9 s): 15 ms a KB. The
@@ -610,7 +622,10 @@ Every test with the accelerator ran and quit.
   flash, and its erase was a 4 KB sector at a time: the pack starts 32 KB
   into one of the flash's 64 KB blocks, and `md_pack_begin` lined its
   blocks up with the pack's offsets, not the flash's. v0.9.0-beta.5
-  erases the flash's blocks; its times on the TT aren't known yet.
+  erases the flash's blocks: in `RUN04` it made the packs in 11.9 to
+  13.1 s (E1M7's in 7.7 s), two thirds of the time, and loaded them from
+  the card in 7.6 to 8.3 s (E1M7's in 5.3 s), 8 ms a KB, a little over
+  half the time.
 - Its pictures were EmuMD's: of the 23 shots of `save`, `levels`, `shots`
   and `menus`, four differed in one pixel of the view, a dark colour one
   step out, and two in the menu's blinking cursor. With v0.9.0-beta.4 a
@@ -629,9 +644,13 @@ Every test with the accelerator ran and quit.
     own work, the copy and the 2D put over the view, counts every frame.
   - The counts and overflows were EmuMD's: more than 320 particles in
     `demo1`'s explosions, and one frame over the 1216 edges.
+  - In `RUN04` the RP2040 took as long, and the TT waited as long: 3.1 ms
+    of its 71 in `play`, 13 ms of its 82 in `demo1`. What the TT saved in
+    `VID_Update` it saved every frame.
 - With `con_notifytime 0`, as the `sc_stats` runs had it, `demo1` took
   81.6 s, against 85.3 s: the messages over the view cost at least 3.8 ms
-  a frame (The 68030: lessons, "The 2D over the view").
+  a frame (The 68030: lessons, "The 2D over the view"). In `RUN04`, 79.0 s
+  against 80.9: 2.0 ms.
 - 3593K of TT-RAM was free to TTQuake, and 1766K of ST-RAM (Memory,
   above).
 - TTQuake's basepage was 4 bytes into a cache line, not 14, and in a
