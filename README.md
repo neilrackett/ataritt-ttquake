@@ -85,7 +85,7 @@ which acts as a GPU to accelerate 3D rendering.
 - [SidecarTridge Multi-device](https://sidecartridge.com)
 - 30MB free on your microSD card
 
-TTQuake automatically copies the game data it needs on first time.
+TTQuake automatically copies the game data it needs the first time it runs.
 
 ## Installing
 
