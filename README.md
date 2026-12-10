@@ -93,7 +93,7 @@ Head over to the [release page](http://neilrackett.com/atarist/ataritt-ttquake),
 
 1. Copy `TTQUAKE.TOS` to your hard disk
 2. Extract the `ID1` folder from `quake106.zip` and copy it to the same place on your hard disk
-3. Install Quake Accelerator from the [SidecarTridge Multi-device app store](https://md-store.sidecartridge.com/#atari-st), or copy the `uf2` and `json` files below to `apps` on your SD card (optional)
+3. Install Quake Accelerator from the [SidecarTridge Multi-device app store](https://md-store.sidecartridge.com/#atari-st/176c379f-ecf4-4fd8-a973-44850d76b3dd), or copy the `uf2` and `json` files below to `apps` on your SD card (optional)
 4. Run `TTQUAKE.TOS` from GEM Desktop and enjoy!
 
 ## Building
