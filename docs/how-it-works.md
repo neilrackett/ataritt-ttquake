@@ -41,6 +41,7 @@ rewritten does one or more of these:
 | `src/world_tt.S` | a clip hull's contents at a point, for the game's physics |
 | `src/tt.h` | what the TT's drivers share |
 | `src/splash_tt.c` | the nr_ splash as it starts, made from `tools/splash.png` by `tools/png2splash.py` |
+| `src/start_tt.S` | the machine, checked before anything else runs, in place of MiNTLib's check: on an ST, or a Falcon without an FPU, a message that stays until a key |
 | `src/sc_tt.c` | a SidecarT drawing the 3D view: finding it and copying the paks to it, each level, each frame's records, the copy |
 | `src/sc_pack_tt.c` | what a level's pack for the SidecarT holds, and where its files are |
 | `src/sc_cart_tt.S` | the SidecarT's commands, and copying its view to the screen |
@@ -73,7 +74,7 @@ converted into planes on one of two screens in ST-RAM, which then swap.
 ### On a Falcon
 
 The same program runs on a Falcon030 with an FPU (`sys_tt.c` reads the
-`_VDO` cookie; MiNTLib's start-up stops a machine without an FPU). Its screen is the Videl's 320x240 in 256
+`_VDO` cookie; `start_tt.S` stops a machine without an FPU, with a message). Its screen is the Videl's 320x240 in 256
 colours, one line a row, which a VGA monitor doubles to 480 lines as TT
 low's are. On an RGB monitor or a TV, TOS's mode has 200 lines, and
 `vid_tt.c` opens the window to 240 by moving where the picture starts and

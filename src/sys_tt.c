@@ -636,7 +636,6 @@ int tt_falcon;
 int tt_lean;
 
 /* _VDO's high word */
-#define VDO_TT		2
 #define VDO_FALCON	3
 
 /* For a message to be read before the program ends: a key, unless
@@ -648,27 +647,14 @@ static void wait_key (void)
 		Cconin ();
 }
 
-/* A Falcon without an FPU doesn't get this far: MiNTLib's start-up, built
- * for one, says the program needs a 68881 or higher and stops. */
+/* A TT or a Falcon, with a 68030 and an FPU: _checkcpu (start_tt.S) saw
+ * to that before main, and stopped any other machine with a message */
 static void check_machine (void)
 {
-	long vdo = 0, cpu = 0;
+	long vdo = 0;
 
-	if (Getcookie (C__VDO, &vdo) != C_FOUND ||
-			((vdo >> 16) != VDO_TT && (vdo >> 16) != VDO_FALCON))
-	{
-		TT_Say ("Sorry, TTQuake needs an Atari TT or Falcon.\r\n");
-		wait_key ();
-		exit (1);
-	}
+	Getcookie (C__VDO, &vdo);
 	tt_falcon = (vdo >> 16) == VDO_FALCON;
-	Getcookie (C__CPU, &cpu);
-	if (cpu < 30)
-	{
-		TT_Say ("TTQuake needs a 68030.\r\n");
-		wait_key ();
-		exit (1);
-	}
 }
 
 static quakeparms_t parms;
@@ -807,7 +793,7 @@ int main (int argc, char **argv)
 	say_log = COM_CheckParm ("-condebug");
 	if (say_log)
 		Fdelete (SAY_LOG);
-	check_machine ();		// after the arguments, for -condebug
+	check_machine ();
 
 	/* the Quake Accelerator, if there is one, before the game takes the
 	 * screen: the first time, it gets a copy of the paks */

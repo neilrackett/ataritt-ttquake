@@ -65,6 +65,17 @@ second, the linker keeps one copy, and a second apart, two, which makes
 the program 28 bytes longer and moves its data. Compare builds by their
 code, not their size.
 
+MiNTLib's start-up calls `_checkcpu` before anything else, and the
+linker takes TTQuake's (`src/start_tt.S`) in place of MiNTLib's, which
+printed that the program needs a 68020 and ended it at once: from the
+desktop, an ST showed a flash of text. TTQuake's says what it needs and
+waits for a key, on an ST, or a Falcon without an FPU. It must run on a
+68000: it is assembled for one (`.arch 68000`, as `.cpu 68000` clashes
+with `-m68020-60`), reads the cookie jar itself, and calls nothing in
+MiNTLib, which is built for a 68020. It is last in the link, so it moves
+nothing. To try it, boot Hatari as an ST with EmuTOS (`--machine st`).
+A 1 MB ST can't load the program at all, and TOS says so.
+
 ## Test
 
 `tools/test_hatari.sh NAME SCRIPT [SECONDS]` runs a script headless; the
@@ -386,9 +397,8 @@ game, not by Hatari's frames a second alone.
     1/65536 of a turn when sent); the hull test's assembly, with its
     slanted planes in soft float; and compares by `Q_FORDER`. A guess,
     untried: `play` with the accelerator at 130 to 150 ms.
-  - **Until then:** `check_machine` (`sys_tt.c`) doesn't look for an FPU
-    (the `_FPU` cookie). On a Falcon without one, TTQuake stops with
-    bombs at its first float instruction.
+  - **Until then:** a Falcon without one gets a message and stops, as an
+    ST does (`start_tt.S`, in Build above).
 
 ## Memory
 

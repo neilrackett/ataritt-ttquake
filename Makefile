@@ -86,8 +86,10 @@ QUAKE := cl_demo cl_input cl_main cl_parse cl_tent chase cmd common console \
 	view wad world snd_dma snd_mem snd_mix cd_null
 # the TT's own
 TT := sys_tt vid_tt in_tt in_pad_tt snd_tt sc_tt sc_pack_tt splash_tt
+# start_tt, MiNTLib's start-up's check of the machine, comes last, so that
+# none of the code before it moves
 TTASM := c2p_tt d_polyse_tt d_scan_tt r_edge_tt r_surf_tt snd_mix_tt world_tt \
-	r_draw_tt sc_cart_tt
+	r_draw_tt sc_cart_tt start_tt
 
 OBJ := $(QUAKE:%=build/%.o) $(TT:%=build/%.o) build/xpad.o $(TTASM:%=build/%.o)
 HDR := $(wildcard src/*.h) sidecart/include/quake_md_protocol.h $(XPAD)/xpad.h
