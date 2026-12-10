@@ -28,20 +28,22 @@
  * keeps on a grid of 16 canvas pixels across and 2 down. Inside it the
  * canvas holds only what 2D drew over the 3D this frame, every other
  * pixel TRANSPARENT; each frame the view is converted at half width
- * (c2p_half4), and a row the 2D drew over is first put together at full
- * width, the 3D doubled under the canvas's pixels, and converted with
- * c2p_full2. Outside the view, the canvas's rows are converted only when
- * something drew there: draw.c reports each row it draws (VID_MarkRows),
- * once for each page.
+ * (c2p_half4), and then each group of 16 pixels the 2D drew in is put
+ * together at full width, the 3D doubled under the canvas's pixels, and
+ * converted over it with c2p_full2. Outside the view, the canvas's rows
+ * are converted only when something drew there: draw.c reports each row
+ * it draws (VID_MarkRows), once for each page. The status bar's rows are
+ * kept as they were converted, and only the groups of 16 pixels that
+ * changed are converted again (convert_bar).
  *
  * With vid_scanlines 1, each canvas row goes to the first of its two
  * scanlines only (c2p_full1, c2p_half2), and the second stays black: half
  * the writes to ST-RAM, and a picture like a 15 kHz monitor's.
  *
  * With a SidecarT (sc_tt.c), the cartridge draws the view and leaves it in
- * its window as planes: the view's rows are copied from there, and a row
- * the 2D drew over is put together from the cartridge's own copy of the
- * view, a byte a pixel.
+ * its window as planes: the view's rows are copied from there, and the
+ * groups the 2D drew in are put together from the cartridge's own copy of
+ * the view, a byte a pixel.
  */
 
 #include <mint/osbind.h>
@@ -85,9 +87,24 @@ extern int sys_video_up;
 #define TRANSPARENT	255
 
 // rowdirty[]: a bit for each page that still has to have the row, and
-// OVERLAY when the 2D drew in it this frame
+// OVERLAY when the 2D drew in it this frame. KEPT, in the status bar's
+// rows: the row's copy (bar_copy) is the canvas as last converted, and a
+// page's bit says only that some of its groups (bar_dirty) are still to go
 #define DIRTY_PAGES	3
 #define OVERLAY		4
+#define KEPT		8
+
+// the status bar's rows, the canvas's last: id's Sbar_Draw draws the whole
+// bar again when anything on it changes, most often a number or the face,
+// so each of these rows is kept as it was converted, and only its groups of
+// 16 pixels that changed are converted again, to each page
+#define BAR_H		48			// sb_lines, with the inventory
+#define BAR_Y		(CANVAS_H - BAR_H)
+#define GROUPS		(CANVAS_W / 16)
+static byte *bar_copy;
+static byte bar_dirty[BAR_H][GROUPS];	// the pages that still need the group
+static int bar_busy = 1;		// a bar row drawn in, without its copy, or with
+								// groups still to go to a page
 
 static byte *canvas;
 static byte *viewbuf;
@@ -141,8 +158,10 @@ void VID_MarkRows (int y, int h)
 		y = 0;
 	if (y1 > CANVAS_H)
 		y1 = CANVAS_H;
+	if (y1 > BAR_Y)
+		bar_busy = 1;
 	for ( ; y < y1; y++)
-		rowdirty[y] = DIRTY_PAGES | OVERLAY;
+		rowdirty[y] |= DIRTY_PAGES | OVERLAY;
 }
 
 /*
@@ -176,6 +195,7 @@ void VID_TileClearView (int x, int y, int w, int h)
 static void mark_all (void)
 {
 	memset (rowdirty, DIRTY_PAGES, sizeof (rowdirty));
+	bar_busy = 1;
 }
 
 /*
@@ -484,6 +504,7 @@ void VID_Init (unsigned char *palette)
 
 	canvas = Hunk_HighAllocName (CANVAS_W * CANVAS_H, "canvas");
 	viewbuf = Hunk_HighAllocName (VIEW_W * VIEW_H, "view");
+	bar_copy = Hunk_HighAllocName (BAR_H * CANVAS_W, "barcopy");
 	memset (canvas, 0, CANVAS_W * CANVAS_H);
 	memset (viewbuf, 0, VIEW_W * VIEW_H);
 
@@ -648,6 +669,126 @@ static void convert_runs (byte *dst, int y0, int y1, int x0, int x1, int bit)
 
 /*
 ================
+bar_changes
+
+Of each status bar row from y0 down that the 2D drew in, the groups of 16
+pixels that differ from the row's copy: copied, and marked for both pages
+(VID_MarkRows set both pages' bits). Two rows of 320 bytes for each row the
+bar drew, a long at a time with cmpm.l: GCC's loop, four longs at a time
+in registers, took 1.7 times as long.
+================
+*/
+static void __attribute__ ((noinline)) bar_changes (int y0)
+{
+	unsigned long *c, *k;
+	byte *d;
+	int y;
+
+	if (!bar_busy)
+		return;
+	if (y0 < BAR_Y)
+		y0 = BAR_Y;
+	for (y = y0; y < CANVAS_H; y++)
+	{
+		if ((rowdirty[y] & (KEPT | OVERLAY)) != (KEPT | OVERLAY))
+			continue;
+		rowdirty[y] &= ~OVERLAY;
+		c = (unsigned long *)(canvas + y * CANVAS_W);
+		k = (unsigned long *)(bar_copy + (y - BAR_Y) * CANVAS_W);
+		d = bar_dirty[y - BAR_Y];
+		// at a difference, the group's longs from there on are copied
+		__asm__ volatile (
+			"1:	cmpm.l	(%0)+,(%1)+\n"
+			"	bne.s	2f\n"
+			"	cmpm.l	(%0)+,(%1)+\n"
+			"	bne.s	3f\n"
+			"	cmpm.l	(%0)+,(%1)+\n"
+			"	bne.s	4f\n"
+			"	cmpm.l	(%0)+,(%1)+\n"
+			"	bne.s	5f\n"
+			"	addq.l	#1,%2\n"
+			"	cmp.l	%0,%3\n"
+			"	bne.s	1b\n"
+			"	bra.s	9f\n"
+			"2:	move.l	-4(%1),-4(%0)\n"
+			"	move.l	(%1)+,(%0)+\n"
+			"	move.l	(%1)+,(%0)+\n"
+			"	move.l	(%1)+,(%0)+\n"
+			"	bra.s	6f\n"
+			"3:	move.l	-4(%1),-4(%0)\n"
+			"	move.l	(%1)+,(%0)+\n"
+			"	move.l	(%1)+,(%0)+\n"
+			"	bra.s	6f\n"
+			"4:	move.l	-4(%1),-4(%0)\n"
+			"	move.l	(%1)+,(%0)+\n"
+			"	bra.s	6f\n"
+			"5:	move.l	-4(%1),-4(%0)\n"
+			"6:	move.b	%4,(%2)+\n"
+			"	cmp.l	%0,%3\n"
+			"	bne.s	1b\n"
+			"9:\n"
+			: "+a" (k), "+a" (c), "+a" (d)
+			: "a" (k + CANVAS_W / 4), "i" (DIRTY_PAGES)
+			: "cc", "memory");
+	}
+}
+
+/*
+================
+convert_bar
+
+Canvas rows y0 to the bottom, below the view or with none: above the
+bar's, as convert_runs; of a bar row, the groups marked for this page. A
+bar row with no copy is copied, and goes whole to both pages.
+================
+*/
+static void convert_bar (byte *dst, int y0, int bit)
+{
+	byte *d;
+	int y, g, g0, f, left = 0;
+
+	if (y0 < BAR_Y)
+	{
+		convert_runs (dst, y0, BAR_Y, 0, CANVAS_W, bit);
+		y0 = BAR_Y;
+	}
+	if (!bar_busy)
+		return;
+	for (y = y0; y < CANVAS_H; y++)
+	{
+		f = rowdirty[y];
+		left |= f;
+		if ((f & (KEPT | bit)) == KEPT)
+			continue;
+		d = bar_dirty[y - BAR_Y];
+		if (!(f & KEPT))
+		{
+			memcpy (bar_copy + (y - BAR_Y) * CANVAS_W, canvas + y * CANVAS_W,
+					CANVAS_W);
+			memset (d, DIRTY_PAGES, GROUPS);
+			rowdirty[y] = (f | KEPT | DIRTY_PAGES) & ~OVERLAY;
+			left |= DIRTY_PAGES;
+		}
+		for (g = 0; g < GROUPS; )
+		{
+			if (!(d[g] & bit))
+			{
+				g++;
+				continue;
+			}
+			g0 = g;
+			while (g < GROUPS && (d[g] & bit))
+				d[g++] &= ~bit;
+			c2p_full (canvas + y * CANVAS_W + g0 * 16, CANVAS_W,
+					dst + y * row_bytes + g0 * 16, g - g0, 1);
+		}
+	}
+	// the other page's groups, or none
+	bar_busy = (left & DIRTY_PAGES & ~bit) != 0;
+}
+
+/*
+================
 The splash
 
 nr_ (splash_tt.c), on the page on screen in its own colours as soon as
@@ -696,64 +837,81 @@ void VID_TT_SplashEnd (void)
 	mark_all ();
 }
 
-/*
-================
-compose_row
-
-A canvas row inside the view, put together at full width: the 3D under
-the 2D's pixels. The row's view pixels are TRANSPARENT again after.
-================
-*/
-static void compose_row (byte *dst, int y)
+/* a group of 16 canvas pixels that the 2D left alone: TRANSPARENT is 255,
+ * so its four longs ANDed are all ones */
+static inline int group_clear (const unsigned long *l)
 {
-	byte *c = canvas + y * CANVAS_W + view.x;
-	byte *v = viewbuf + (y >> 1) * VIEW_W + (view.x >> 1);
-	byte *o = compose;
-	int i, p;
-
-	for (i = view.width >> 1; i; i--)
-	{
-		p = *v++;
-		*o++ = *c == TRANSPARENT ? p : *c;
-		*c++ = TRANSPARENT;
-		*o++ = *c == TRANSPARENT ? p : *c;
-		*c++ = TRANSPARENT;
-	}
-	c2p_full (compose, CANVAS_W, dst + y * row_bytes + view.x,
-			view.width >> 4, 1);
+	return (l[0] & l[1] & l[2] & l[3]) == 0xffffffffUL;
 }
 
 /*
 ================
-compose_row_sc
+compose_groups
 
-As compose_row, with the view's pixels from the SidecarT's copy of it,
-two a word, the first in the low byte
+A canvas row inside the view that the 2D drew in, over the view's own
+pixels, which are on the page already. Only the groups of 16 pixels the
+2D drew in are put together, the 3D under the 2D's pixels, and converted
+(c2p_full), a run of them at a time: a message or the crosshair covers
+a few of a row's groups. The 3D's pixels are the TT's view, or with sc
+the SidecarT's copy of it, two a word, the first in the low byte. The
+row's view pixels are TRANSPARENT again after. Not inline, as inside
+VID_Update it took the registers of VID_Update's loop over the rows.
 ================
 */
-static void compose_row_sc (byte *dst, int y)
+static void __attribute__ ((noinline)) compose_groups (byte *dst, int y,
+		int sc)
 {
-	byte *c = canvas + y * CANVAS_W + view.x;
-	const volatile unsigned short *v = SC_ViewRow ((y - view.y) >> 1);
-	byte *o = compose;
-	int i, p, w;
+	unsigned long *row = (unsigned long *)(canvas + y * CANVAS_W + view.x);
+	int groups = view.width >> 4;
+	int g = 0, g0, i, p, w;
+	byte *c, *o, *v;
+	const volatile unsigned short *s;
 
-	for (i = view.width >> 2; i; i--)
+	for (;;)
 	{
-		w = *v++;
-		p = w & 0xff;
-		*o++ = *c == TRANSPARENT ? p : *c;
-		*c++ = TRANSPARENT;
-		*o++ = *c == TRANSPARENT ? p : *c;
-		*c++ = TRANSPARENT;
-		p = w >> 8;
-		*o++ = *c == TRANSPARENT ? p : *c;
-		*c++ = TRANSPARENT;
-		*o++ = *c == TRANSPARENT ? p : *c;
-		*c++ = TRANSPARENT;
+		while (g < groups && group_clear (row + g * 4))
+			g++;
+		if (g == groups)
+			return;
+		g0 = g;
+		while (g < groups && !group_clear (row + g * 4))
+			g++;
+
+		c = (byte *)(row + g0 * 4);
+		o = compose + g0 * 16;
+		if (sc)
+		{
+			s = SC_ViewRow ((y - view.y) >> 1) + g0 * 4;
+			for (i = (g - g0) * 4; i; i--)
+			{
+				w = *s++;
+				p = w & 0xff;
+				*o++ = *c == TRANSPARENT ? p : *c;
+				*c++ = TRANSPARENT;
+				*o++ = *c == TRANSPARENT ? p : *c;
+				*c++ = TRANSPARENT;
+				p = w >> 8;
+				*o++ = *c == TRANSPARENT ? p : *c;
+				*c++ = TRANSPARENT;
+				*o++ = *c == TRANSPARENT ? p : *c;
+				*c++ = TRANSPARENT;
+			}
+		}
+		else
+		{
+			v = viewbuf + (y >> 1) * VIEW_W + (view.x >> 1) + g0 * 8;
+			for (i = (g - g0) * 8; i; i--)
+			{
+				p = *v++;
+				*o++ = *c == TRANSPARENT ? p : *c;
+				*c++ = TRANSPARENT;
+				*o++ = *c == TRANSPARENT ? p : *c;
+				*c++ = TRANSPARENT;
+			}
+		}
+		c2p_full (compose + g0 * 16, CANVAS_W,
+				dst + y * row_bytes + view.x + g0 * 16, g - g0, 1);
 	}
-	c2p_full (compose, CANVAS_W, dst + y * row_bytes + view.x,
-			view.width >> 4, 1);
 }
 
 /*
@@ -766,11 +924,14 @@ void VID_Update (vrect_t *rects)
 	int hidden = shown ^ 1;
 	int bit = 1 << hidden;
 	byte *dst;
-	int y, y0, y1, hy, start;
+	int y, y0, y1;
 	int bus = 0;
 
 	if (splash_up)
 		return;		// the screen is the splash's until VID_TT_SplashEnd
+
+	// the status bar's changes
+	bar_changes (view_drawn && view.width ? view.y + view.height : 0);
 
 	// the page went off screen at the VBL after the flip: wait for it
 	while (TT_FRCLOCK == flip_clock)
@@ -811,48 +972,36 @@ void VID_Update (vrect_t *rects)
 		y0 = view.y;
 		y1 = view.y + view.height;
 		convert_runs (dst, 0, y0, 0, CANVAS_W, bit);
-		convert_runs (dst, y1, CANVAS_H, 0, CANVAS_W, bit);
+		convert_bar (dst, y1, bit);
 		convert_runs (dst, y0, y1, 0, view.x, bit);
 		convert_runs (dst, y0, y1, view.x + view.width, CANVAS_W, bit);
 
-		// the view, its rows in pairs of canvas rows
-		for (y = y0; y < y1; )
-		{
-			if (rowdirty[y] & OVERLAY || rowdirty[y + 1] & OVERLAY)
+		// the view, then the 2D over it, where it drew
+		if (view_drawn == 2)
+			SC_CopyRows (dst + y0 * row_bytes + view.x, 0, view.height >> 1,
+					sc_layout);
+		else
+			c2p_half (viewbuf + (y0 >> 1) * VIEW_W + (view.x >> 1), VIEW_W,
+					dst + y0 * row_bytes + view.x, view.width >> 4,
+					view.height >> 1);
+		for (y = y0; y < y1; y++)
+			if (rowdirty[y] & OVERLAY)
 			{
-				if (view_drawn == 2)
-				{
-					compose_row_sc (dst, y);
-					compose_row_sc (dst, y + 1);
-				}
-				else
-				{
-					compose_row (dst, y);
-					compose_row (dst, y + 1);
-				}
+				compose_groups (dst, y, view_drawn == 2);
 				rowdirty[y] &= ~OVERLAY;
-				rowdirty[y + 1] &= ~OVERLAY;
-				y += 2;
-				continue;
 			}
-			start = y;
-			while (y < y1 && !(rowdirty[y] & OVERLAY) && !(rowdirty[y + 1] & OVERLAY))
-				y += 2;
-			hy = start >> 1;
-			if (view_drawn == 2)
-				SC_CopyRows (dst + start * row_bytes + view.x,
-						(start - y0) >> 1, (y - start) >> 1, sc_layout);
-			else
-				c2p_half (viewbuf + hy * VIEW_W + (view.x >> 1), VIEW_W,
-						dst + start * row_bytes + view.x, view.width >> 4,
-						(y - start) >> 1);
-		}
 		for (y = 0; y < CANVAS_H; y++)
 			rowdirty[y] &= ~bit;
+		// a bar row in the view (viewsize 110 or 120) has no copy
+		for (y = BAR_Y; y < y1; y++)
+		{
+			rowdirty[y] &= ~KEPT;
+			bar_busy = 1;
+		}
 	}
 	else
 	{
-		convert_runs (dst, 0, CANVAS_H, 0, CANVAS_W, bit);
+		convert_bar (dst, 0, bit);
 		for (y = 0; y < CANVAS_H; y++)
 			rowdirty[y] &= ~(bit | OVERLAY);
 	}
@@ -945,7 +1094,8 @@ void VID_TT_Box (const char *title, const char *text, int done)
 			}
 		}
 		c2p_full (compose, CANVAS_W, dst, BOX_W >> 4, 1);
-		rowdirty[BOX_Y + y] |= DIRTY_PAGES;
+		rowdirty[BOX_Y + y] = (rowdirty[BOX_Y + y] | DIRTY_PAGES) & ~KEPT;
+		bar_busy = 1;
 	}
 }
 

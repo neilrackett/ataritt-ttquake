@@ -68,7 +68,8 @@ the rest.
 - A VGA or colour monitor
 - About 19MB of hard disk space
 
-It also runs on a Falcon030 with 14MB and a 68881 or 68882.
+It also runs on a Falcon030 with a 68881 or 68882 and about 7MB of free
+RAM, or 5MB with Quake Accelerator.
 
 A [SidecarTridge Multi-device](https://sidecartridge.com) with
 [Quake Accelerator](sidecart/README.md) acts as a GPU to accelerate 3D rendering.

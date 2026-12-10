@@ -259,6 +259,39 @@ game, not by Hatari's frames a second alone.
   back to the C) made no difference: QuakeC calls so often that each run
   of them was three or four statements, and the assembly missed the cache
   as the C did. Don't try it again without the calls and returns.
+- **Cvars by name**: QuakeC asks for four cvars a frame of `play` by name
+  (`PF_cvar`), and each time `Cvar_FindVar` compared the name with every
+  cvar's, 112 calls of `Q_strcmp`: 1.8 ms a frame by `fpucost.py`. It
+  keeps the cvars of the last 16 names' addresses now (`cvar.c`), and
+  checks the one it finds by its name. A slot for each address's low bits
+  put two of `play`'s four names in one slot, each putting the other out,
+  and saved half as much.
+- **The 2D over the view** cost more than its letters. In EmuMD's `demo1`
+  the messages took 8.3 s of 56.6 (`con_notifytime 0`, 48.3 s).
+  `VID_Update` put each row they drew in together at full width, the 3D
+  under the 2D, and converted it (`c2p_full2`); it now copies the view
+  first, as it does a row with no 2D, and converts only the groups of 16
+  pixels the 2D drew in (`compose_groups`). `Con_DrawNotify` draws each
+  line at the console's width, and a space drew nothing but still marked
+  its rows; `Draw_Character` returns at once for a blank character now
+  (`draw_blank`). `demo1` took 52.7 s. What is left is the letters:
+  drawing them, putting their groups together, a byte at a time, and
+  converting them. Four bytes at a time, as a long, was slower: four in
+  five longs of a message's groups have some of a letter in them.
+  `compose_groups` is `noinline`, as inlined it took the registers of
+  `VID_Update`'s loop over the rows, which kept `y` on the stack.
+- **The status bar** is drawn by id's `Sbar_Draw` only when something on
+  it changes, but then all of it, and its 48 rows were converted whole,
+  once for each page: in EmuMD's `demo1`, in about 270 of its 969 frames,
+  3.9 s of the 52.7. Each bar row is now kept as it was converted
+  (`bar_copy`, 15 KB of the hunk's high end), and only the groups of 16
+  pixels that differ from it are converted, to each page in turn
+  (`bar_dirty`, `convert_bar`): an ammo count is 5 groups of the 20, the
+  face 2. `demo1` took 50.3 s. Most of what is left of the bar is reading
+  a row and its copy for each row the bar drew (`bar_changes`): with the
+  data cache on or off, it took the same, and GCC's loop took 1.7 times
+  as long as `cmpm.l`. While nothing draws on the bar, `bar_busy` skips
+  all of it.
 - **Sound** is mixed into a 16 KB ring in ST-RAM (1.3 seconds) that the
   DMA loops over; the mixer's cost grows with the time a frame takes, so
   it falls as the frame rate rises. id's mixer kept 0.1 seconds ahead of
@@ -381,19 +414,19 @@ byte for byte. With 8 MB, the most the hunk then holds in a level is
 which stands.
 With less, and the Quake Accelerator, TTQuake runs lean (`tt_lean`): the
 TT keeps only what the game needs, and 2 MB of ST-RAM and 4 MB of TT-RAM
-play every level. The hunk is then 2952K of TT-RAM and the cache has
+play every level. The hunk is then 2948K of TT-RAM and the cache has
 1391K of ST-RAM besides (`Cache_Arena`, `zone.c`). Besides the hunk,
-TTQuake takes 1114K of TT-RAM lean (its program, lean's stack and
-`LIB_NEEDS`), so lean needs 3546K of TT-RAM free. Hatari has 4065K free;
+TTQuake takes 1117K of TT-RAM lean (its program, lean's stack and
+`LIB_NEEDS`), so lean needs 3549K of TT-RAM free. Hatari has 4065K free;
 Neil's TT, with its AUTO folder and desk accessories, 3593K (3536K in
 `RUN01`, with `RUNTESTS.TOS` in TT-RAM), and 1766K of ST-RAM. A level
 takes 1.5 to 1.9 MB of the hunk's low end, and the most the hunk holds
 is while it loads a model that the cache let go, so it depends on the
-levels before: 2.21 MB in `tests/mem.txt` (E1M3), and 2.23 MB (E1M4)
+levels before: 2.22 MB in `tests/mem.txt` (E1M3), and 2.24 MB (E1M4)
 with the smaller hunk the 224 KB stack left. Until the cartridge made the packs itself,
 the TT made them, at the hunk's top, and that was the most: 2.45 MB;
 then each model read whole, 2.35 MB. `LEAN_HUNK` (`sys_tt.c`) is 2432K,
-151 KB over the most held, as 2.5 MB was 159 KB over 2.35 MB, and
+136 KB over the most held, as 2.5 MB was 159 KB over 2.35 MB, and
 `LEAN_TOTAL` 1 MB more for the cache, 3456K: nothing more, as a TT's
 desk accessories and AUTO folder programs take some of the 2+4 MB. Short
 of either, TTQuake says how many K more it needs, and of which RAM. Look
@@ -597,8 +630,8 @@ Every test with the accelerator ran and quit.
   - The counts and overflows were EmuMD's: more than 320 particles in
     `demo1`'s explosions, and one frame over the 1216 edges.
 - With `con_notifytime 0`, as the `sc_stats` runs had it, `demo1` took
-  81.6 s, against 85.3 s: the messages over the view
-  (`compose_row_sc`) cost at least 3.8 ms a frame.
+  81.6 s, against 85.3 s: the messages over the view cost at least 3.8 ms
+  a frame (The 68030: lessons, "The 2D over the view").
 - 3593K of TT-RAM was free to TTQuake, and 1766K of ST-RAM (Memory,
   above).
 - TTQuake's basepage was 4 bytes into a cache line, not 14, and in a

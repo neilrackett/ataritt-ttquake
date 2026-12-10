@@ -39,6 +39,10 @@ qpic_t		*draw_disc;
 // TTQuake: the TT's display converts only the canvas rows the 2D drew in
 #ifdef TTQUAKE
 #define MARK_ROWS(y, h)	VID_MarkRows (y, h)
+// TTQuake: the characters with no pixels, as a space has none. The
+// console and the messages draw each line at its whole width, mostly
+// spaces, so most characters drawn drew nothing, and still marked rows.
+static byte	draw_blank[256];
 #else
 #define MARK_ROWS(y, h)
 #endif
@@ -119,6 +123,19 @@ void Draw_Init (void)
 	int		i;
 
 	draw_chars = W_GetLumpName ("conchars");
+#ifdef TTQUAKE
+	for (i = 0; i < 256; i++)
+	{
+		byte	*s = draw_chars + ((i >> 4) << 10) + ((i & 15) << 3);
+		int		r, c;
+
+		draw_blank[i] = 1;
+		for (r = 0; r < 8; r++, s += 128)
+			for (c = 0; c < 8; c++)
+				if (s[c])
+					draw_blank[i] = 0;
+	}
+#endif
 	draw_disc = W_GetLumpName ("disc");
 	draw_backtile = W_GetLumpName ("backtile");
 
@@ -151,6 +168,10 @@ void Draw_Character (int x, int y, int num)
 	
 	if (y <= -8)
 		return;			// totally off screen
+#ifdef TTQUAKE
+	if (draw_blank[num])
+		return;			// nothing to draw
+#endif
 
 #ifdef PARANOID
 	if (y > vid.height - 8 || x < 0 || x > vid.width - 8)

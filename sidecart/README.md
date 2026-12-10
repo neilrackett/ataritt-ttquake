@@ -118,9 +118,10 @@ stops instead (below).
 3. The RP2040 draws frame N while the TT runs frame N+1.
 
 So the view is a frame behind the game. `sc_pipeline 0` waits for each
-frame instead. Rows where the 2D draws over the view, such as the console
-or a message, are put together from the RP2040's chunky copy of the view
-and converted on the TT.
+frame instead. Where the 2D draws over the view, such as the console or
+a message, each group of 16 pixels it drew in is put together from the
+RP2040's chunky copy of the view and converted on the TT, over the
+view's.
 
 The TT's 68030 data cache is turned off only while it touches the
 cartridge (`SC_BusBegin` and `SC_BusEnd`).

@@ -706,9 +706,9 @@ static void game_main (void)
 	}
 }
 
-/* lean mode (tt.h): the hunk held at most 2.23 MB in a level of
+/* lean mode (tt.h): the hunk held at most 2.24 MB in a level of
  * tests/mem.txt, as E1M4 loaded a model (ttmem), and LEAN_HUNK leaves
- * 151 KB over that, as 2.5 MB left 159 KB over the 2.35 MB it held when
+ * 136 KB over that, as 2.5 MB left 159 KB over the 2.35 MB it held when
  * each model was read whole. The cache wants about 1 MB besides, in the
  * hunk or the other RAM. */
 #define LEAN_HUNK	(2432 * 1024L)

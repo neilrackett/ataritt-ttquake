@@ -187,9 +187,10 @@ that.
 
 ## On a Falcon
 
-- A Falcon030 with 14 MB and a 68881 or 68882, which a Falcon has only
-  if one was fitted. Without one, TTQuake stops with a message. 4 MB is
-  not enough, even with the Quake Accelerator.
+- A Falcon030 with a 68881 or 68882, which a Falcon has only if one was
+  fitted. Without one, TTQuake stops with a message.
+- About 7 MB of free memory, or 5 MB with the Quake Accelerator, as all
+  of a Falcon's memory is ST-RAM.
 - A VGA monitor shows the screen as on a TT: 320x240, each row two lines.
   An RGB monitor or a TV shows 240 lines where TOS shows 200, so the top
   and bottom rows may be under the screen's edges. Where TOS's screen

@@ -58,10 +58,13 @@ converted into planes on one of two screens in ST-RAM, which then swap.
 - The 3D view is at most 160x120. Each of its pixels is two screen pixels
   across and four lines down (`c2p_half4`), square as the canvas's are.
   Drawing a quarter of the pixels is the largest saving there is.
-- Where the 2D draws over the view, such as a message or the console, that
-  row is put together at full width and converted with `c2p_full2`.
+- Where the 2D draws over the view, such as a message or the console,
+  each group of 16 pixels it drew in is put together at full width and
+  converted again with `c2p_full2`, over the view's.
   Outside the view, the canvas's rows are converted only when something
-  has drawn on them.
+  has drawn on them. id's code draws the whole status bar again when a
+  number on it changes, so its rows are kept as they were converted, and
+  only the groups of 16 pixels that changed are converted again.
 - With `vid_scanlines 1`, each canvas row goes to the first of its two
   lines only (`c2p_full1`, `c2p_half2`), and the second, made black once,
   stays so: half the writes to ST-RAM, which the CPU reaches more slowly
@@ -300,7 +303,7 @@ before anything else, and if it answers, TTQuake runs lean (`tt_lean`,
   flash, the game stops with a message: the TT has nothing to draw with.
 
 A level then takes 1.5 to 1.9 MB of the hunk's low end. The most the
-hunk holds is while a level loads a model: 2.23 MB at most, for E1M4
+hunk holds is while a level loads a model: 2.24 MB at most, for E1M4
 (`ttmem`). So lean needs a hunk of 2432K, and 3456K with the cache. With
 2 MB of ST-RAM and 4 MB of TT-RAM, the hunk is 2.9 MB of TT-RAM and the
 cache has 1.4 MB of ST-RAM besides, and every level loads. With less,

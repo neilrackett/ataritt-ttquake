@@ -29,6 +29,51 @@ char	*cvar_null_string = "";
 Cvar_FindVar
 ============
 */
+#ifdef TTQUAKE
+/* QuakeC asks for cvars by name (PF_cvar) several times a frame, and each
+ * time the name was compared with every cvar's, one by one: 1.8 ms a
+ * frame of play by fpucost.py. Its names are its own strings, at
+ * the same address each time, so the cvar found for each of the last
+ * CVAR_SEEN addresses is kept, and checked by its name: one compare. (A
+ * slot for each address's low bits had two of play's names in one slot,
+ * each putting the other out.) A cvar is never let go, and no two have
+ * the same name, so it finds what the walk would. */
+#define CVAR_SEEN	16
+static struct
+{
+	char	*name;
+	cvar_t	*var;
+} cvar_seen[CVAR_SEEN];
+static int		cvar_next;		// the slot to take next
+
+cvar_t *Cvar_FindVar (char *var_name)
+{
+	cvar_t	*var;
+	int		i;
+
+	for (i = 0; i < CVAR_SEEN; i++)
+		if (cvar_seen[i].name == var_name)
+		{
+			if (!Q_strcmp (var_name, cvar_seen[i].var->name))
+				return cvar_seen[i].var;
+			break;		// another name there now: its slot is taken again
+		}
+	for (var=cvar_vars ; var ; var=var->next)
+		if (!Q_strcmp (var_name, var->name))
+		{
+			if (i == CVAR_SEEN)
+			{
+				i = cvar_next;
+				cvar_next = (cvar_next + 1) % CVAR_SEEN;
+			}
+			cvar_seen[i].name = var_name;
+			cvar_seen[i].var = var;
+			return var;
+		}
+
+	return NULL;
+}
+#else
 cvar_t *Cvar_FindVar (char *var_name)
 {
 	cvar_t	*var;
@@ -39,6 +84,7 @@ cvar_t *Cvar_FindVar (char *var_name)
 
 	return NULL;
 }
+#endif
 
 /*
 ============
