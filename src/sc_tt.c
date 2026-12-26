@@ -71,6 +71,11 @@ static unsigned short	sc_seq;			// the last sent
 static unsigned short	sc_inflight;	// 0 for none
 static int		sc_inflight_w, sc_inflight_h;
 
+// whether the view is where it was in the frame before: rec's, the frame
+// the cartridge is drawing, and the one SC_WaitFrame has waited for
+static qboolean	rec_still, sc_inflight_still, sc_view_still;
+static unsigned short	rec_sight[MD_V_TIME];	// MD_V_ORG, ANGLES and FOVX
+
 // sc_stats: the most of each count in a frame (MD_ST_EDGES on), and every
 // overflow
 #define ST_COUNTS	(MD_ST_PARTS - MD_ST_EDGES + 1)
@@ -1037,6 +1042,9 @@ qboolean SC_RenderView (void)
 	p[MD_V_GRAVITY] = (int)sv_gravity.value;
 	p[MD_V_MIPCAP] = (int)d_mipcap.value;
 	p[MD_V_PARTSKIP] = r_particles.value > 0 ? (int)r_particles.value : 0;
+	rec_still = !memcmp (rec_sight, p, sizeof (rec_sight));
+	if (!rec_still)
+		memcpy (rec_sight, p, sizeof (rec_sight));
 
 	// the leaves in sight
 	vis = Mod_LeafPVS (leaf, cl.worldmodel);
@@ -1167,6 +1175,7 @@ void SC_SendFrame (void)
 	sc_inflight = sc_seq;
 	sc_inflight_w = r_refdef.vrect.width;
 	sc_inflight_h = r_refdef.vrect.height;
+	sc_inflight_still = rec_still;
 	st_words += recn;
 }
 
@@ -1239,7 +1248,26 @@ qboolean SC_WaitFrame (int w, int h)
 	}
 	SC_BusEnd ();
 	sc_inflight = 0;
+	sc_view_still = sc_inflight_still;
 	return ok;
+}
+
+/* the frame's rows' sums, a long each and never 0, if the view is where it
+ * was: in one that has moved they would all be new. For VID_Update, to
+ * copy only the rows its page hasn't got. */
+qboolean SC_RowSums (unsigned long *sums, int rows)
+{
+	const volatile unsigned short	*lo, *hi;
+
+	if (!sc_view_still || !(hello_caps & MD_CAP_ROWSUMS))
+		return false;
+	lo = (const volatile unsigned short *)(MD_ROM4_BASE + MD_SUMS_LO_OFFSET);
+	hi = (const volatile unsigned short *)(MD_ROM4_BASE + MD_SUMS_HI_OFFSET);
+	SC_BusBegin ();
+	for ( ; rows; rows--)
+		*sums++ = ((unsigned long)*hi++ << 16) | *lo++ | 1;
+	SC_BusEnd ();
+	return true;
 }
 
 /* rows of the frame's planes to the screen, laid out as layout says

@@ -21,6 +21,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "quakedef.h"
 #include "d_local.h"
+#ifdef TTQUAKE
+#include "r_local.h"
+#endif
 
 int	d_vrectx, d_vrecty, d_vrectright_particle, d_vrectbottom_particle;
 
@@ -103,5 +106,8 @@ void D_ViewChanged (void)
 	}
 
 	D_Patch ();
+#ifdef TTQUAKE
+	R_EntViewChanged ();
+#endif
 }
 

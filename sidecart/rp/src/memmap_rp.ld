@@ -42,11 +42,11 @@ MEMORY
     COMM_RING(rw) : ORIGIN = 0x2002F000, LENGTH = 4k
     ROM_IN_RAM (rwx) : ORIGIN = 0x20030000, LENGTH = 64K
     /* MD/Quake: two holes the protocol leaves in the cartridge window
-       (quake_md_protocol.h): after the chunky view up to the token at
-       $F000, and after the result block at $F100. Ordinary SRAM the TT
+       (quake_md_protocol.h): after the chunky view up to the rows' sums at
+       $EF10, and after the result block at $F100. Ordinary SRAM the TT
        never reads, so a few buffers are parked there (MD_CART_HOLE_A/B
        in md_quake.h). They overlap ROM_IN_RAM, whose section is empty. */
-    CART_HOLE_A (rw) : ORIGIN = 0x2003E580, LENGTH = 0xA80
+    CART_HOLE_A (rw) : ORIGIN = 0x2003E580, LENGTH = 0x990
     CART_HOLE_B (rw) : ORIGIN = 0x2003F200, LENGTH = 0xE00
     SCRATCH_X(rwx) : ORIGIN = 0x20040000, LENGTH = 4k
     SCRATCH_Y(rwx) : ORIGIN = 0x20041000, LENGTH = 4k

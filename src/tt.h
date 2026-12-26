@@ -65,6 +65,9 @@ void VID_TT_Restore (void);
 void VID_TT_Box (const char *title, const char *text, int done);	/* of 256 */
 void VID_TT_LogoEnd (void);		/* from game_main, once Host_Init is done */
 
+/* r_ent_tt.c: a sum of each of the view's rows, if it may be what it was */
+qboolean R_RowSums (unsigned long *sums, int rows);
+
 /* in_tt.c */
 void IN_TT_Restore (void);
 void IN_TT_SendKeyEvents (void);

@@ -143,6 +143,35 @@ static bool R_AliasModel(void) {
   return true;
 }
 
+/* The box that covers the view's pixels u0 to u1 and v0 to v1, its nearest
+ * corner at z, is behind what is drawn already at every one of them, a wall
+ * most often: of the models in demo1's view, a third. HIDDEN_MARGIN pixels
+ * each way, and 1/z a little more than the corner's, for the triangles'
+ * rounding. */
+#define HIDDEN_MARGIN 2
+
+static bool R_AliasHidden(float fu0, float fu1, float fv0, float fv1,
+                          float z) {
+  int u0 = (int)fu0 - HIDDEN_MARGIN, u1 = (int)fu1 + HIDDEN_MARGIN;
+  int v0 = (int)fv0 - HIDDEN_MARGIN, v1 = (int)fv1 + HIDDEN_MARGIN;
+  int zi = (int)(32768.0f / z); /* as the z buffer has it (D_ZiInt >> 16) */
+
+  zi += (zi >> 6) + 2;
+  if (u0 < 0) u0 = 0;
+  if (v0 < 0) v0 = 0;
+  if (u1 >= r_refdef.vrectright) u1 = r_refdef.vrectright - 1;
+  if (v1 >= r_refdef.vrectbottom) v1 = r_refdef.vrectbottom - 1;
+  /* from the middle row down, then from the top: a model that can be seen
+   * nearly always can be at its middle */
+  for (int n = v1 - v0 + 1, v = (v0 + v1) >> 1; n > 0; n--) {
+    const short *pz = d_pzbuffer + d_zwidth * v + u0;
+    for (int u = u0; u <= u1; u++)
+      if (*pz++ <= zi) return false;
+    if (++v > v1) v = v0;
+  }
+  return true;
+}
+
 bool R_AliasCheckBBox(void) {
   entity_t *e = currententity;
   float zi, basepts[8][3], v0, v1, frac, bmin[3], bmax[3];
@@ -150,7 +179,7 @@ bool R_AliasCheckBBox(void) {
   auxvert_t viewaux[16];
   bool zclipped, zfullyclipped;
   unsigned anyclip, allclip;
-  float minz;
+  float minz, u0 = 9999, u1 = -9999, vt = 9999, vb = -9999;
   int numv;
 
   e->trivial_accept = 0;
@@ -224,8 +253,13 @@ bool R_AliasCheckBBox(void) {
     if (v1 > r_refdef.fvrectbottom) flags |= ALIAS_BOTTOM_CLIP;
     anyclip |= flags;
     allclip &= flags;
+    if (v0 < u0) u0 = v0;
+    if (v0 > u1) u1 = v0;
+    if (v1 < vt) vt = v1;
+    if (v1 > vb) vb = v1;
   }
   if (allclip) return false; /* trivial reject off one side */
+  if (!zclipped && R_AliasHidden(u0, u1, vt, vb, minz)) return false;
 
   e->trivial_accept = !anyclip && !zclipped;
   if (e->trivial_accept &&

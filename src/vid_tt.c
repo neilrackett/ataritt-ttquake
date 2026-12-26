@@ -137,6 +137,11 @@ static viddef_t vid2d;
 static int in3d;
 static byte compose[CANVAS_W];
 
+// while the view stays where it is, the sum of each of its rows as the page
+// has it, 0 for not known, and whose sums they are: view_drawn's, 0 for none
+static unsigned long page_sums[2][VIEW_H];
+static byte page_sums_of[2];
+
 cvar_t vid_scanlines = {"vid_scanlines", "0", true};
 static int scanlines;			// the pages' odd scanlines are black
 
@@ -195,6 +200,7 @@ static void mark_all (void)
 {
 	memset (rowdirty, DIRTY_PAGES, sizeof (rowdirty));
 	bar_busy = 1;
+	page_sums_of[0] = page_sums_of[1] = 0;
 }
 
 /*
@@ -886,6 +892,55 @@ static void __attribute__ ((noinline)) compose_groups (byte *dst, int y,
 
 /*
 ================
+put_view
+
+The view's pixels, to page p at dst. While the player stands still, most of
+its rows are as they were: only those that differ from what the page holds,
+by their sums, a long each
+================
+*/
+static void put_rows (byte *dst, int row, int rows)
+{
+	dst += (view.y + row * 2) * row_bytes + view.x;
+	if (view_drawn == 2)
+		SC_CopyRows (dst, row, rows, sc_layout);
+	else
+		c2p_half (viewbuf + ((view.y >> 1) + row) * VIEW_W + (view.x >> 1),
+				VIEW_W, dst, view.width >> 4, rows);
+}
+
+static void put_view (byte *dst, int p)
+{
+	unsigned long now[VIEW_H], *was = page_sums[p];
+	int rows = view.height >> 1;
+	int row, start;
+
+	if (!(view_drawn == 2 ? SC_RowSums (now, rows) :
+			R_RowSums (now, rows)))
+	{
+		page_sums_of[p] = 0;
+		put_rows (dst, 0, rows);
+		return;
+	}
+	if (page_sums_of[p] != view_drawn)
+		memset (was, 0, sizeof (page_sums[p]));
+	page_sums_of[p] = view_drawn;
+	for (row = 0; row < rows; )
+	{
+		if (now[row] == was[row])
+		{
+			row++;
+			continue;
+		}
+		start = row;
+		for ( ; row < rows && now[row] != was[row]; row++)
+			was[row] = now[row];
+		put_rows (dst, start, row - start);
+	}
+}
+
+/*
+================
 VID_Update
 ================
 */
@@ -947,17 +1002,12 @@ void VID_Update (vrect_t *rects)
 		convert_runs (dst, y0, y1, view.x + view.width, CANVAS_W, bit);
 
 		// the view, then the 2D over it, where it drew
-		if (view_drawn == 2)
-			SC_CopyRows (dst + y0 * row_bytes + view.x, 0, view.height >> 1,
-					sc_layout);
-		else
-			c2p_half (viewbuf + (y0 >> 1) * VIEW_W + (view.x >> 1), VIEW_W,
-					dst + y0 * row_bytes + view.x, view.width >> 4,
-					view.height >> 1);
+		put_view (dst, hidden);
 		for (y = y0; y < y1; y++)
 			if (rowdirty[y] & OVERLAY)
 			{
 				compose_groups (dst, y, view_drawn == 2);
+				page_sums[hidden][(y - y0) >> 1] = 0;
 				rowdirty[y] &= ~OVERLAY;
 			}
 		for (y = 0; y < CANVAS_H; y++)
@@ -974,6 +1024,7 @@ void VID_Update (vrect_t *rects)
 		convert_bar (dst, 0, bit);
 		for (y = 0; y < CANVAS_H; y++)
 			rowdirty[y] &= ~(bit | OVERLAY);
+		page_sums_of[hidden] = 0;
 	}
 	if (bus)
 	{
@@ -1067,6 +1118,7 @@ void VID_TT_Box (const char *title, const char *text, int done)
 		rowdirty[BOX_Y + y] = (rowdirty[BOX_Y + y] | DIRTY_PAGES) & ~KEPT;
 		bar_busy = 1;
 	}
+	page_sums_of[shown] = 0;
 }
 
 /*

@@ -81,7 +81,11 @@ void D_DrawSkyScans8 (espan_t *pspan)
 
 	// calculate the initial s & t
 		u = pspan->u;
+#ifdef TTQUAKE
+		v = pspan->v << d_worldshift;	// the view's row, not the world's
+#else
 		v = pspan->v;
+#endif
 		D_Sky_uv_To_st (u, v, &s, &t);
 
 		do

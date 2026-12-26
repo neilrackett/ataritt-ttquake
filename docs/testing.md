@@ -45,7 +45,8 @@ for commands that must come one after another, with `wait` between them.
 | --- | --- |
 | `demo1` | plays demo1 as a timedemo, then quits: its frames a second, and with `PROF=1` the profile to read |
 | `play` | plays 100 frames of E1M1 (`ttbench`), walking and turning, with the game's logic and sound; every build plays the same game, frame for frame (`host_framerate`) |
-| `shots` | takes four screenshots of demo1, at frames 60, 160, 260 and 400, with the lights animated (`r_flatlightstyles 0`) as id's renderer draws them |
+| `still` | the same, but standing still for the 100 frames |
+| `shots` | takes four screenshots of demo1, at frames 60, 160, 260 and 400, drawn as id's renderer does: the lights animated, the world on every row and the gun afresh (`r_flatlightstyles 0`, `r_halfrows 0`, `r_guncache 0`) |
 | `mem` | loads the start map and each of the episode's levels in turn, and logs what each takes of the memory (`ttmem`) |
 | `save` | saves a game in E1M1, goes to the start map, loads the game again and takes a screenshot |
 | `menus` | opens each menu over E1M1 and takes a screenshot of it |
@@ -107,7 +108,7 @@ Beside Quake's own console commands, TTQuake has these for testing:
 | Command | What it does |
 | --- | --- |
 | `ttshot` | saves the screen on show and the palette as `SHOTnn.RAW`, beside the program; the test script turns them into PNGs (`tools/raw2png.py`) |
-| `ttbench FRAMES [quit]` | once the console has gone, plays FRAMES frames, walking forward for 20 and turning right for 9, round and round, and logs the frames a second; with `quit`, quits after |
+| `ttbench FRAMES [still] [quit]` | once the console has gone, plays FRAMES frames, walking forward for 20 and turning right for 9, round and round, and logs the frames a second; with `still`, stands still; with `quit`, quits after |
 | `timedemo DEMO quit` | Quake's `timedemo`, which then quits |
 | `ttmem [all]` | logs the hunk's size, what its low and high ends hold, the most they have held together since the last `ttmem` (the least the hunk could be, as the cache gives way), what the cache holds and what is free, in the hunk and in the other RAM, and the most of the game's stack used so far; with `all`, every block and cache entry |
 
@@ -122,8 +123,12 @@ known to be right, and compare the new build's with them:
   along edges and in distant textures. That is expected. A difference
   anywhere else, a missing face, a crack between faces, or a model drawn
   wrong, is a bug.
-- `shots` animates the lights, as id's renderer does, so that what it
-  checks is the renderer, whatever the defaults.
+- `shots` animates the lights, and draws the world on every row and the
+  gun afresh each frame (`r_halfrows 0`, `r_guncache 0`), as id's renderer
+  does, so that what it checks is the renderer, whatever the defaults.
+- While the player stands still, the world is kept (`r_keepworld`). To
+  check a change to that, take shots standing still with it at 1 and at 0:
+  they are the same, but for water, the sky and textures that move.
 - Particles differ between builds with different `r_particles`. Between
   any other two builds they are the same: they are scattered with random
   numbers, and those start afresh with each timedemo.

@@ -74,6 +74,16 @@ void D_DrawSpans8 (espan_t *pspans);
 #ifdef TTQUAKE
 void D_TexinfoView (mtexinfo_t *tex);
 void D_DrawSurfSpans (msurface_t *pface, int miplevel, espan_t *pspan);
+// r_ent_tt.c: the world's rows: where each starts in the view and in the z
+// buffer, whether its 1/z is needed, and how many of the view's it is, as a
+// shift
+extern int		*d_worldrows;
+extern short	**d_worldzrows;
+extern byte		*d_worldzneed;
+extern int		d_worldshift;
+extern int		d_worldmoves;	// it has drawn water, sky or an animated texture
+extern byte		d_zrows[];		// the view's rows whose 1/z is needed
+extern int		d_zany;			// whether any is
 #endif
 void D_DrawSpans16 (espan_t *pspans);
 void D_DrawZSpans (espan_t *pspans);

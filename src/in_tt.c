@@ -56,7 +56,7 @@ static unsigned char buttons_down;	/* IKBD's bits: 2 left, 1 right */
 cvar_t m_filter = {"m_filter", "0"};
 
 /* ttbench: a scripted walk to time, and whether it quits after */
-static int bench_left, bench_frames, bench_quit;
+static int bench_left, bench_frames, bench_quit, bench_still;
 static double bench_start;
 
 static float mouse_x, mouse_y, old_mouse_x, old_mouse_y;
@@ -248,22 +248,30 @@ void IN_TT_SendKeyEvents (void)
 ===========
 IN_Bench_f
 
-ttbench FRAMES [quit]: once in a level and the console gone, plays FRAMES
-frames walking forward for 20 frames and turning right 10 degrees a frame
-for 9, round and round, and logs the frames a second as timedemo does. With
-host_framerate set, every build plays the same game.
+ttbench FRAMES [still] [quit]: once in a level and the console gone, plays
+FRAMES frames walking forward for 20 frames and turning right 10 degrees a
+frame for 9, round and round, or standing still, and logs the frames a
+second as timedemo does. With host_framerate set, every build plays the same
+game.
 ===========
 */
 static void IN_Bench_f (void)
 {
+	int		i;
+
 	if (Cmd_Argc () < 2)
 	{
-		Con_Printf ("ttbench <frames> [quit]\n");
+		Con_Printf ("ttbench <frames> [still] [quit]\n");
 		return;
 	}
 	bench_frames = Q_atoi (Cmd_Argv (1));
 	bench_left = bench_frames;
-	bench_quit = Cmd_Argc () > 2 && !Q_strcasecmp (Cmd_Argv (2), "quit");
+	bench_still = bench_quit = 0;
+	for (i = 2; i < Cmd_Argc (); i++)
+		if (!Q_strcasecmp (Cmd_Argv (i), "quit"))
+			bench_quit = 1;
+		else if (!Q_strcasecmp (Cmd_Argv (i), "still"))
+			bench_still = 1;
 	bench_start = 0;
 }
 
@@ -288,7 +296,9 @@ static void IN_Bench (usercmd_t *cmd)
 		IN_BenchStart ();
 	}
 	f = (bench_frames - bench_left) % 29;
-	if (f < 20)
+	if (bench_still)
+		;
+	else if (f < 20)
 		cmd->forwardmove += 200;
 	else
 		cl.viewangles[YAW] -= 10;

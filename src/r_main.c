@@ -231,6 +231,7 @@ void R_Init (void)
 #ifdef TTQUAKE
 	Cvar_RegisterVariable (&r_muzzlelight);
 	Cvar_RegisterVariable (&r_flatlightstyles);
+	R_EntInit ();
 #endif
 
 	Cvar_SetValue ("r_maxedges", (float)NUMSTACKEDGES);
@@ -286,6 +287,7 @@ void R_NewMap (void)
 	R_ClearParticles ();
 #ifdef TTQUAKE
 	R_ClearLightCache ();
+	R_EntNewMap ();
 #endif
 
 	r_cnumsurfs = r_maxsurfs.value;
@@ -598,7 +600,11 @@ void R_DrawEntitiesOnList (void)
 
 		// see if the bounding box lets us trivially reject, also sets
 		// trivial accept status
+#ifdef TTQUAKE
+			if (R_EntVisible (i))		// checked already (R_EntsCheck)
+#else
 			if (R_AliasCheckBBox ())
+#endif
 			{
 				j = R_LightPoint (currententity->origin);
 	
@@ -708,6 +714,13 @@ void R_DrawViewModel (void)
 	cl.light_level = r_viewlighting.ambientlight;
 #endif
 
+#ifdef TTQUAKE
+	if (r_guncache.value)
+	{
+		R_GunDraw (&r_viewlighting);
+		return;
+	}
+#endif
 	R_AliasDrawModel (&r_viewlighting);
 }
 
@@ -930,6 +943,10 @@ void R_EdgeDrawing (void)
 	surf_t	lsurfs[NUMSTACKSURFACES +
 				((CACHE_SIZE - 1) / sizeof(surf_t)) + 1];
 
+#ifdef TTQUAKE
+	if (R_WorldKept ())
+		return;		// nothing in it has changed since the last frame
+#endif
 	if (auxedges)
 	{
 		r_edges = auxedges;
@@ -958,6 +975,9 @@ void R_EdgeDrawing (void)
 		rw_time1 = Sys_FloatTime ();
 	}
 
+#ifdef TTQUAKE
+	R_WorldBegin ();
+#endif
 	R_RenderWorld ();
 
 	if (r_drawculledpolys)
@@ -988,8 +1008,17 @@ void R_EdgeDrawing (void)
 		VID_LockBuffer ();
 	}
 	
+#ifdef TTQUAKE
+	R_WorldRows (0);
+	R_EntsCheck ();		// where the world's 1/z is needed
+	R_WorldRows (1);
+#endif
 	if (!(r_drawpolys | r_drawculledpolys))
 		R_ScanEdges ();
+#ifdef TTQUAKE
+	R_WorldRows (0);
+	R_WorldEnd ();
+#endif
 }
 
 
@@ -1062,6 +1091,10 @@ SetVisibilityByPassages ();
 		dv_time1 = de_time2;
 	}
 
+#ifdef TTQUAKE
+	if (r_guncache.value)
+		R_DrawParticles ();		// the gun goes over them (r_ent_tt.c)
+#endif
 	R_DrawViewModel ();
 
 	if (r_dspeeds.value)
@@ -1070,6 +1103,9 @@ SetVisibilityByPassages ();
 		dp_time1 = Sys_FloatTime ();
 	}
 
+#ifdef TTQUAKE
+	if (!r_guncache.value)
+#endif
 	R_DrawParticles ();
 
 	if (r_dspeeds.value)

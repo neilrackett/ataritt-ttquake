@@ -343,6 +343,45 @@ void R_FrustumDists (void);
 extern int		r_bstamp;
 extern int		r_vertstamp;
 extern float	r_viewedge[4][3];
+
+// r_ent_tt.c: the models' places on the screen, worked out before the
+// world's spans are drawn, so that its 1/z goes only where one can be; and
+// the gun's pixels, kept from one frame to the next
+#define MAXVIEWROWS	120
+#define VIEWROWBYTES	160
+typedef struct
+{
+	qboolean	inview;
+	short		u0, u1, v0, v1;		// the pixels its box covers, and a few
+	int			zi;					// its nearest point's, 0x7FFF if not known
+	float		transform[3][4];	// for R_AliasDrawModel
+	vec3_t		forward, right, up;
+} aliascheck_t;
+extern cvar_t	r_guncache;
+extern cvar_t	r_halfrows;
+void R_EntInit (void);
+void R_EntsCheck (void);
+void R_EntViewChanged (void);
+void R_EntNewMap (void);
+// the world as it was last frame, put back (r_keepworld); or it begins,
+// on every other row or on them all (r_halfrows): the view's rows are the
+// world's from R_WorldRows (1) to R_WorldRows (0)
+qboolean R_WorldKept (void);
+void R_WorldBegin (void);
+void R_WorldRows (int on);
+void R_WorldEnd (void);
+qboolean R_EntVisible (int i);
+void R_GunDraw (alight_t *light);
+void R_GunForget (void);
+// r_alias.c, for it
+void R_AliasCheck (aliascheck_t *c);
+void R_AliasChecked (aliascheck_t *c);
+void R_AliasGunSetup (vec3_t above);
+void R_AllRows (void);
+// r_part.c, for the particles in view
+#define MAXSPOTS	512
+extern partspot_t	*r_spots;
+void R_PartRows (void);
 #endif
 void R_ClipEdge (mvertex_t *pv0, mvertex_t *pv1, clipplane_t *clip);
 void R_SplitEntityOnNode2 (mnode_t *node);

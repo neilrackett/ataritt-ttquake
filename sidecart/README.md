@@ -117,6 +117,10 @@ stops instead (below).
    sends frame N.
 3. The RP2040 draws frame N while the TT runs frame N+1.
 
+As it converts a frame, the RP2040 puts a sum of each row's pixels in the
+window. While the view stays where it is, the TT copies only the rows whose
+sums differ from those of the rows its page holds.
+
 So the view is a frame behind the game. `sc_pipeline 0` waits for each
 frame instead. Where the 2D draws over the view, such as the console or
 a message, each group of 16 pixels it drew in is put together from the

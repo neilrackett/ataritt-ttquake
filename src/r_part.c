@@ -817,13 +817,46 @@ static void __attribute__((noinline)) R_PartFix (particle_t *p)
 	p->fresh = 0;
 }
 
+/*
+================
+R_PartRows
+
+TTQuake: the particles' places in the view, and the rows of the z buffer
+they need (d_zrows), before the world's spans are drawn; R_DrawParticles
+then draws them from here
+================
+*/
+static int			r_numspots = -1;	// -1: not made
+
+void R_PartRows (void)
+{
+	particle_t	*p;
+
+	r_numspots = 0;
+	if (!active_particles)
+		return;
+	R_PartSetup ();
+	for (p=active_particles ; p ; p=p->next)
+		if (p->fresh)
+			R_PartFix (p);
+	r_numspots = D_PlaceParticles (active_particles, r_ptime, r_spots,
+			MAXSPOTS);
+	if (r_numspots < 0)
+		R_AllRows ();		// more than there is room for
+}
+
 void R_DrawParticles (void)
 {
 	particle_t		*p, *kill;
 	int				i;
+	qboolean		drawn = r_numspots >= 0;
 
 	D_StartParticles ();
-	R_PartSetup ();
+	if (drawn)
+		D_PutParticles (r_spots, r_numspots);
+	else
+		R_PartSetup ();
+	r_numspots = -1;
 
 	for ( ;; )
 	{
@@ -857,7 +890,8 @@ void R_DrawParticles (void)
 
 		if (p->fresh)
 			R_PartFix (p);
-		D_DrawParticle (p);
+		if (!drawn)
+			D_DrawParticle (p);
 		p->iorg[0] += TT_MulFix16 (p->ivel[0], r_pft);
 		p->iorg[1] += TT_MulFix16 (p->ivel[1], r_pft);
 		p->iorg[2] += TT_MulFix16 (p->ivel[2], r_pft);

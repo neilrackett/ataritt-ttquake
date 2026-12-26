@@ -28,15 +28,21 @@ void md_video_init(void) {
 
 void __not_in_flash_func(md_video_c2p)(const uint8_t *src, int pitch,
                                        uint16_t *dst, unsigned w,
-                                       unsigned h) {
+                                       unsigned h, uint16_t *lo,
+                                       uint16_t *hi) {
   const uint16_t *dbl = s_double;
   for (unsigned y = 0; y < h; y++, src += pitch) {
     const uint8_t *p = src;
+    uint32_t a = 0, b = 0; /* the row's sum, and the sum of its sums so far */
     for (unsigned g = 0; g < w; g += 8, p += 8, dst += 8) {
       uint32_t x = ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
                    ((uint32_t)p[2] << 8) | p[3];
       uint32_t z = ((uint32_t)p[4] << 24) | ((uint32_t)p[5] << 16) |
                    ((uint32_t)p[6] << 8) | p[7];
+      a += x;
+      b += a;
+      a += z;
+      b += a;
       uint32_t t;
       t = (x ^ (x >> 7)) & 0x00AA00AAu;
       x = x ^ t ^ (t << 7);
@@ -59,5 +65,8 @@ void __not_in_flash_func(md_video_c2p)(const uint8_t *src, int pitch,
       dst[6] = dbl[(x >> 16) & 0xFFu];
       dst[7] = dbl[x >> 24];
     }
+    b += (a << 16) | (a >> 16);
+    *lo++ = (uint16_t)b;
+    *hi++ = (uint16_t)(b >> 16);
   }
 }

@@ -1,0 +1,9 @@
+# Copyright (C) 2026 Neil Rackett
+# SPDX-License-Identifier: GPL-3.0-or-later
+# 100 frames of standing still in E1M1 (ttbench), as play is of walking and
+# turning: what a frame takes when only what moves in it is drawn
+-condebug
++host_framerate 0.1
++map e1m1
++god
++ttbench 100 still quit

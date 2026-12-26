@@ -93,6 +93,25 @@ static entity_t	*alias_setent;
 
 static int R_AliasFixedRows (float m[3][4], short c[3][3], int o[3]);
 
+/* (2^31 << shift) / z, as a 64-bit divide */
+static inline int R_AliasRecipZ (int shift, int z)
+{
+	int		hi, lo;
+
+	if (shift)
+	{
+		hi = 1 << (shift - 1);
+		lo = 0;
+	}
+	else
+	{
+		hi = 0;
+		lo = 0x80000000;
+	}
+	__asm__ ("divs.l %2,%0:%1" : "+d" (hi), "+d" (lo) : "d" (z) : "cc");
+	return lo;
+}
+
 /*
 ================
 R_AliasCheckBBoxFixed
@@ -108,11 +127,14 @@ otherwise 0 for a model rejected, or 1 with trivial_accept set.
 */
 #define BBOX_MARGIN	2
 
+static aliascheck_t	bbox;		// where the last box was, for R_AliasCheck
+
 static int R_AliasCheckBBoxFixed (maliasframedesc_t *pframedesc)
 {
 	float		m[3][4];
 	short		c[3][3];
 	int			o[3], shift, i, k, x, y, z, u, v, zc, minz;
+	int			u0, u1, v0s, v1s;
 	unsigned	maybe, sure, anyclip, allclip;
 	trivertx_t	*mn = &pframedesc->bboxmin, *mx = &pframedesc->bboxmax;
 
@@ -129,6 +151,8 @@ static int R_AliasCheckBBoxFixed (maliasframedesc_t *pframedesc)
 	anyclip = 0;
 	allclip = ALIAS_XY_CLIP_MASK;
 	minz = 0x7FFFFFFF;
+	u0 = v0s = 0x7FFFFFFF;
+	u1 = v1s = -0x7FFFFFFF;
 	for (i=0 ; i<8 ; i++)
 	{
 		short	v0 = (i & 4) ? mx->v[0] : mn->v[0];
@@ -144,6 +168,14 @@ static int R_AliasCheckBBoxFixed (maliasframedesc_t *pframedesc)
 		y = c[1][0] * v0 + c[1][1] * v1 + c[1][2] * v2 + o[1];
 		u = x / z;
 		v = y / z;
+		if (u < u0)
+			u0 = u;
+		if (u > u1)
+			u1 = u;
+		if (v < v0s)
+			v0s = v;
+		if (v > v1s)
+			v1s = v;
 		maybe = sure = 0;
 		if (u - BBOX_MARGIN < r_refdef.vrect.x)
 			maybe |= ALIAS_LEFT_CLIP;
@@ -167,6 +199,20 @@ static int R_AliasCheckBBoxFixed (maliasframedesc_t *pframedesc)
 
 	if (allclip)
 		return 0;		// off one side
+
+	// the pixels it covers, with the margin, and its nearest corner's 1/z
+	// as the z buffer has it, with a little more for the rounding
+	u0 -= BBOX_MARGIN;
+	u1 += BBOX_MARGIN;
+	v0s -= BBOX_MARGIN;
+	v1s += BBOX_MARGIN;
+	bbox.u0 = u0 < r_refdef.vrect.x ? r_refdef.vrect.x : u0;
+	bbox.u1 = u1 >= r_refdef.vrectright ? r_refdef.vrectright - 1 : u1;
+	bbox.v0 = v0s < r_refdef.vrect.y ? r_refdef.vrect.y : v0s;
+	bbox.v1 = v1s >= r_refdef.vrectbottom ? r_refdef.vrectbottom - 1 : v1s;
+	z = R_AliasRecipZ (shift, minz) >> 16;
+	bbox.zi = z + (z >> 6) + 2;
+
 	currententity->trivial_accept = !anyclip;
 	if (currententity->trivial_accept)
 	{
@@ -352,6 +398,70 @@ qboolean R_AliasCheckBBox (void)
 
 	return true;
 }
+
+
+#ifdef TTQUAKE
+/*
+================
+R_AliasCheck
+
+TTQuake: R_AliasCheckBBox for currententity ahead of its turn to be drawn,
+with where it is on the screen (r_ent_tt.c); and R_AliasChecked, when its
+turn comes, puts back what it left for R_AliasDrawModel
+================
+*/
+void R_AliasCheck (aliascheck_t *c)
+{
+	// what id's float test, which gives no place, leaves
+	bbox.u0 = r_refdef.vrect.x;
+	bbox.u1 = r_refdef.vrectright - 1;
+	bbox.v0 = r_refdef.vrect.y;
+	bbox.v1 = r_refdef.vrectbottom - 1;
+	bbox.zi = 0x7FFF;
+
+	bbox.inview = R_AliasCheckBBox ();
+	c->inview = bbox.inview;
+	if (!c->inview)
+		return;
+	*c = bbox;
+	memcpy (c->transform, aliastransform, sizeof (aliastransform));
+	VectorCopy (alias_forward, c->forward);
+	VectorCopy (alias_right, c->right);
+	VectorCopy (alias_up, c->up);
+}
+
+void R_AliasChecked (aliascheck_t *c)
+{
+	memcpy (aliastransform, c->transform, sizeof (aliastransform));
+	VectorCopy (c->forward, alias_forward);
+	VectorCopy (c->right, alias_right);
+	VectorCopy (c->up, alias_up);
+	alias_setent = currententity;
+}
+
+/*
+================
+R_AliasGunSetup
+
+TTQuake: the gun's transform, for r_ent_tt.c and then R_AliasDrawModel, and
+a direction for its light that turns with it: down, away from the player and
+a little to one side, in the model's frame
+================
+*/
+void R_AliasGunSetup (vec3_t above)
+{
+	int		i;
+
+	paliashdr = (aliashdr_t *)Mod_Extradata (currententity->model);
+	pmdl = (mdl_t *)((byte *)paliashdr + paliashdr->model);
+	alias_setent = NULL;
+	R_AliasSetUpTransform (0);
+	alias_setent = currententity;
+	for (i=0 ; i<3 ; i++)
+		above[i] = 0.5 * alias_forward[i] + 0.2 * alias_right[i] -
+				0.84 * alias_up[i];
+}
+#endif
 
 
 /*
@@ -641,25 +751,6 @@ static inline int R_AliasLight (int index, short *ilight, int shadelight)
 			temp = 0;
 	}
 	return temp;
-}
-
-/* (2^31 << shift) / z, as a 64-bit divide */
-static inline int R_AliasRecipZ (int shift, int z)
-{
-	int		hi, lo;
-
-	if (shift)
-	{
-		hi = 1 << (shift - 1);
-		lo = 0;
-	}
-	else
-	{
-		hi = 0;
-		lo = 0x80000000;
-	}
-	__asm__ ("divs.l %2,%0:%1" : "+d" (hi), "+d" (lo) : "d" (z) : "cc");
-	return lo;
 }
 
 static void R_AliasTransformAndProjectFinalVertsFPU (finalvert_t *fv, stvert_t *pstverts);

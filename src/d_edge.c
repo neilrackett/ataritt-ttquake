@@ -269,6 +269,9 @@ void D_DrawSurfaces (void)
 
 			if (s->flags & SURF_DRAWSKY)
 			{
+#ifdef TTQUAKE
+				d_worldmoves = 1;
+#endif
 				if (!r_skymade)
 				{
 					R_MakeSky ();
@@ -290,6 +293,9 @@ void D_DrawSurfaces (void)
 			}
 			else if (s->flags & SURF_DRAWTURB)
 			{
+#ifdef TTQUAKE
+				d_worldmoves = 1;
+#endif
 				pface = s->data;
 				miplevel = 0;
 				cacheblock = (pixel_t *)
@@ -354,6 +360,10 @@ void D_DrawSurfaces (void)
 				}
 
 				pface = s->data;
+#ifdef TTQUAKE
+				if (pface->texinfo->texture->anim_total)
+					d_worldmoves = 1;
+#endif
 				miplevel = D_MipLevelForScale (s->nearzi * scale_for_mip
 				* pface->texinfo->mipadjust);
 

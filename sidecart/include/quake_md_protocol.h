@@ -88,7 +88,14 @@
 #define MD_RESULT_SIZE 256
 #define MD_NAME "Quake Accelerator"
 
-#if (MD_CHUNKY_END > MD_TOKEN_OFFSET)
+/* A sum of each of the finished view's rows, MD_CAP_ROWSUMS: while the
+ * view stays where it is, the TT copies only the rows whose sums differ
+ * from those of what its page holds. MD_VIEW_MAX_H words of each sum's low
+ * half, and as many of its high half. */
+#define MD_SUMS_HI_OFFSET 0xEF10
+#define MD_SUMS_LO_OFFSET 0xF010 /* up to the result text */
+
+#if (MD_CHUNKY_END > MD_SUMS_HI_OFFSET)
 #error "the view overlaps the protocol block"
 #endif
 
@@ -133,6 +140,7 @@
 
 #define MD_CAP_LEVEL 0x0002    /* takes LEVEL: makes packs from the paks */
 #define MD_CAP_PAK_COPY 0x0004 /* takes PAK_WRITE: it has an SD card     */
+#define MD_CAP_ROWSUMS 0x0008  /* fills MD_SUMS_* for each frame         */
 
 #define MD_PACK_NONE 0      /* no pack, or not one it can use          */
 #define MD_PACK_MAKING 1    /* LEVEL: making it (MD_ST_PACK_STEP)      */

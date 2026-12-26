@@ -326,8 +326,45 @@ game, not by Hatari's frames a second alone.
   back-face test, 30 are drawn, and 34 go through id's clipper first, 24
   of them for the near plane. `r_drawviewmodel 0` is the largest single
   setting.
-- **Where a frame of `play` goes** (`fpucost.py`, by object file, 333 ms
-  in all): the world's spans and z buffer 33%, its BSP, edges and set-up
+- **The TT drawing the view** (December 2026, `r_ent_tt.c`): what it can
+  leave out, as id's renderer itself has little left to give. By
+  `fpucost.py`:
+
+    | ms a frame | before | now |
+    | --- | --- | --- |
+    | `play` | 332 | 232 |
+    | `still`, before with the settings below at 0 | 415 | 39 |
+    | `demo1` | 530 | 419 |
+
+  - **1/z only where it is read**, models behind walls left out, and the
+    gun kept as pictures: `play` 332 to 290 ms, most of it the gun's. The
+    models are checked before the world's spans are drawn, with their
+    places on the screen (`R_AliasCheck`), so each is transformed once.
+    With `r_guncache 0` and `r_halfrows 0`, `shots` is byte for byte what
+    it was.
+  - **The gun's pictures** are looked up by its frame and its transform.
+    Keyed by its light too, a third missed in `play` and two thirds in
+    demo1, as id's light comes from the level's east and turns against the
+    gun. Made at one light, from above, and shaded as they are put back, 3
+    in 100 missed in `play`.
+  - **Half the world's rows** (`r_halfrows`): 290 to 232 ms. The rows of
+    id's renderer are globals (`r_refdef`'s, `ycenter`, `yscale`,
+    `screenwidth`), swapped for the world's while it is drawn
+    (`R_WorldRows`). Drawing alternate rows on alternate frames was turned
+    down: at 5 frames a second it combs. Half the columns would save less,
+    as most of a span's cost is its set-up and its divides.
+  - **The world kept** (`r_keepworld`) while the view, the doors and lifts
+    in it and the lights are the last frame's (`WorldSight`): a frame puts
+    its picture and its 1/z back and draws the models. Firing kicks the
+    view, so it is drawn again for a few frames after each shot.
+  - **Rows converted only when they differ** (`put_view`, `vid_tt.c`):
+    `still` 66 to 39 ms. The sums take 3 ms of it (`R_RowSums`), the game
+    most of the rest.
+  - The next things down are each 1 to 2% of `play`: affine spans where
+    1/z hardly changes, `R_BmodelInFront` in integers, and converting a
+    pair of half rows once.
+- **Where a frame of `play` went before that** (`fpucost.py`, by object
+  file, 333 ms in all): the world's spans and z buffer 33%, its BSP, edges and set-up
   30%, the 2D and c2p 10%, the gun 9%, the game 8%, sound 3%, the surface
   cache 2%. With every setting at its fastest (`viewsize 80`, no gun,
   scanlines, `d_mipcap 1`, steady lights, `-sndspeed 6258`) a frame takes
@@ -424,10 +461,10 @@ byte for byte. With 8 MB, the most the hunk then holds in a level is
 which stands.
 With less, and the Quake Accelerator, TTQuake runs lean (`tt_lean`): the
 TT keeps only what the game needs, and 2 MB of ST-RAM and 4 MB of TT-RAM
-play every level. The hunk is then 2948K of TT-RAM and the cache has
+play every level. The hunk is then 2936K of TT-RAM and the cache has
 1391K of ST-RAM besides (`Cache_Arena`, `zone.c`). Besides the hunk,
-TTQuake takes 1117K of TT-RAM lean (its program, lean's stack and
-`LIB_NEEDS`), so lean needs 3549K of TT-RAM free. Hatari has 4065K free;
+TTQuake takes 1128K of TT-RAM lean (its program, lean's stack and
+`LIB_NEEDS`), so lean needs 3560K of TT-RAM free. Hatari has 4065K free;
 Neil's TT, with its AUTO folder and desk accessories, 3593K (3536K in
 `RUN01`, with `RUNTESTS.TOS` in TT-RAM), and 1766K of ST-RAM. A level
 takes 1.5 to 1.9 MB of the hunk's low end, and the most the hunk holds
@@ -456,6 +493,10 @@ Before lean, a build that kept a second hunk in ST-RAM and left out the
 textures' largest mips still couldn't load `start` with 2 and 4 MB: what
 drawing needs had to go. The cartridge makes a level's pack from the
 paks, lean or not, so it is the same either way.
+Drawing takes 165 KB more of the hunk's low end since `r_ent_tt.c`
+(December 2026): the kept world 47 KB, the gun's pictures 96 KB, the
+particles' places and the models' checks the rest. It comes from the hunk
+when TTQuake isn't lean, never from the BSS, which lean pays for too.
 With 8 MB (`TTRAM=8`) the hunk is 6.6 MB, and `tests/mem.txt` loads every
 level, the cache filling what each leaves of the hunk and of ST-RAM, with
 68 KB to 1.3 MB free in all: what the cache leaves, which depends on what
@@ -529,9 +570,31 @@ first.
   the pictures are right, never how fast they come. Its build is for the
   host: the `section` attributes don't exist there, so `R_HOLE_A`,
   `R_HOLE_B` and `R_SCRATCH_X` are empty under `MDFW_VERSION`.
+- **What helped the TT's own drawing, here** (December 2026,
+  v0.9.0-beta.6, "The TT drawing the view" above):
+  - **Only the rows that changed** are copied while the view stays where it
+    is: the firmware's row sums (`MD_SUMS_*`, `MD_CAP_ROWSUMS`), read by
+    `SC_RowSums` only when a frame's view record is the last one's, so a
+    moving view costs nothing. Standing still in E1M1 (`tests/still.txt`)
+    went from 48.1 ms a frame to 29.4 in EmuMD, by `fpucost.py`: the
+    RP2040 then sets the rate, 29 ms in `play`. The sums are taken in
+    `md_video_c2p`, two adds a long, as the last frame isn't there to
+    compare with: the frame buffer is the z buffer, and the chunky view is
+    drawn over. 32 bits, as one row in 65,536 would be wrong with 16.
+  - **Models behind walls** (`R_AliasHidden`): a third of the models drawn
+    in `demo1`. All 970 views of `demo1` came out byte for byte as before.
+    What it saves the RP2040 is only known once a TT has run it.
+  - Not here: the gun's pictures (96 KB) and the kept world (45 KB) have
+    no RAM to go in, and half the rows would only save the TT's wait, 13 ms
+    of 82 in `demo1` and 3 of 71 in `play`, for half the detail.
+  - An older firmware has no `MD_CAP_ROWSUMS`, and the TT copies all of
+    each frame from it, as before.
+- **Comparing two firmwares' views**: `MDOPT=view=DIR` writes each view,
+  and `host_framerate` must be set in a timedemo too: the view's kick from
+  damage fades by real time, so two runs' views differed in 24 frames.
 - **The RP2040's RAM is full.** The linker requires 11 KB of heap at boot
   (`memmap_rp.ld`: the settings take it, and without it the firmware goes
-  back to Booster each start), and 172 bytes are spare. Tables the TT
+  back to Booster each start), and 112 bytes are spare. Tables the TT
   never reads go in the window's holes (`CART_HOLE_A`, `CART_HOLE_B`,
   both nearly full) and in the 2 KB of SCRATCH_X below core 1's stack.
   More edges or surfaces must come from somewhere else in that list.

@@ -37,7 +37,7 @@
 /* the inner loops run from RAM, not through the flash's cache */
 #define R_FAST(f) __not_in_flash_func(f)
 /* scratch that is written before it is read, parked in the cartridge
- * window's holes (memmap_rp.ld's CART_HOLE_A and B, 2688 and 3584
+ * window's holes (memmap_rp.ld's CART_HOLE_A and B, 2448 and 3584
  * bytes): not zeroed at start */
 #define R_HOLE_A(name) __attribute__((section(".cart_hole_a." #name)))
 #define R_HOLE_B(name) __attribute__((section(".cart_hole_b." #name)))

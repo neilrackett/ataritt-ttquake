@@ -45,6 +45,7 @@ void SC_BusBegin (void);		/* the data cache off, for the cartridge */
 void SC_BusEnd (void);
 void SC_SendFrame (void);		/* the records SC_RenderView made */
 qboolean SC_WaitFrame (int w, int h);	/* the frame sent last, w x h: ready */
+qboolean SC_RowSums (unsigned long *sums, int rows);
 void SC_CopyRows (unsigned char *dst, int row, int rows, int layout);
 
 /* SC_CopyRows' layouts: a view row to TT low's four scanlines, to the

@@ -29,7 +29,8 @@
  *
  * tt_drawzspans (pspan, iz0, izu, izv): 1/z in 1.31, two pixels' words a
  * long in the 68030's order (id's C put the second in the first's place);
- * with izu 0, each span a fill (zflat).
+ * with izu 0, each span a fill (zflat). Only on the rows where
+ * d_worldzneed says something will read it (r_ent_tt.c).
  *
  * The branches to affine and zflat, at the end, are made up to 16 bytes
  * with room that isn't run, so the loops keep their places on the cache's
@@ -203,7 +204,7 @@ span:
 	add.l	%d5,%d4
 	movem.l	%d2-%d4,L_S(%sp)
 
-	lea	d_scantable,%a2
+	move.l	d_worldrows,%a2
 	move.l	(%a2,%d1.l*4),%a2
 	add.l	d_viewbuffer,%a2
 	add.l	%d0,%a2
@@ -371,24 +372,27 @@ pixels:
 /*
  * tt_drawzspans (pspan, iz0, izu, izv)
  */
-#define ZARGS		(32 + 4)
+#define ZARGS		(36 + 4)
 
 	.skip	10			/* (the branch to zflat's 6 bytes, to 16) */
 	.even
 	.globl	tt_drawzspans
 tt_drawzspans:
-	movem.l	%d2-%d7/%a2-%a3,-(%sp)
+	movem.l	%d2-%d7/%a2-%a4,-(%sp)
 	move.l	ZARGS(%sp),%a0
 	move.l	ZARGS+8(%sp),%d3	/* 1/z's step across */
-	lea	zspantable,%a1
+	move.l	d_worldzrows,%a1
+	move.l	d_worldzneed,%a4
 	move.l	#0x40000000,%d7		/* the last span's row: none yet */
 	tst.l	%d3
 	beq.w	zflat
 zspan:
 	/* the row's term (izv * v + iz0, in a3) from the last span's, as in
 	 * tt_drawspans, and the column's */
-	move.l	SPAN_U(%a0),%d1
 	move.l	SPAN_V(%a0),%d0
+	tst.b	(%a4,%d0.l)		/* not needed on this row? */
+	beq.w	4f
+	move.l	SPAN_U(%a0),%d1
 	move.l	%d0,%d5
 	sub.l	%d7,%d5
 	beq.s	3f
@@ -438,7 +442,7 @@ zspan:
 4:	move.l	SPAN_NEXT(%a0),%a0
 	tst.l	%a0
 	bne	zspan
-	movem.l	(%sp)+,%d2-%d7/%a2-%a3
+	movem.l	(%sp)+,%d2-%d7/%a2-%a4
 	rts
 
 /*
@@ -484,8 +488,10 @@ affine:
 
 /* tt_drawzspans with izu 0: each span the same word all along */
 zflat:
-	move.l	SPAN_U(%a0),%d1
 	move.l	SPAN_V(%a0),%d0
+	tst.b	(%a4,%d0.l)		/* not needed on this row? */
+	beq.w	4f
+	move.l	SPAN_U(%a0),%d1
 	move.l	%d0,%d5
 	sub.l	%d7,%d5
 	beq.s	3f
@@ -527,7 +533,7 @@ zflat:
 4:	move.l	SPAN_NEXT(%a0),%a0
 	tst.l	%a0
 	bne	zflat
-	movem.l	(%sp)+,%d2-%d7/%a2-%a3
+	movem.l	(%sp)+,%d2-%d7/%a2-%a4
 	rts
 
 /* 2^24 / n, rounded down, for n 1 to 159 */

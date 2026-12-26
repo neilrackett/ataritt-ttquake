@@ -171,6 +171,16 @@ void D_EndDirectRect (int x, int y, int width, int height);
 void D_PolysetDraw (void);
 void D_PolysetDrawFinalVerts (finalvert_t *fv, int numverts);
 void D_DrawParticle (particle_t *pparticle);
+#ifdef TTQUAKE
+// a particle's place in the view, before it is drawn (d_part.c)
+typedef struct
+{
+	short	u, v, izi;
+	byte	pix, color;
+} partspot_t;
+int D_PlaceParticles (particle_t *p, int time, partspot_t *s, int most);
+void D_PutParticles (partspot_t *s, int n);
+#endif
 void D_DrawPoly (void);
 void D_DrawSprite (void);
 void D_DrawSurfaces (void);

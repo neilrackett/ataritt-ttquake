@@ -612,6 +612,8 @@ static int D_ZFixed (double zi)
 
 void D_DrawZSpans (espan_t *pspan)
 {
+	if (!d_zany)
+		return;			// nothing will read it (r_ent_tt.c)
 	tt_drawzspans (pspan, D_ZFixed (d_ziorigin), D_ZFixed (d_zistepu),
 				   D_ZFixed (d_zistepv));
 }

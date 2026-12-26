@@ -39,6 +39,7 @@ rewritten does one or more of these:
 | `src/r_surf_tt.S` | the surface cache's blocks: textures with their light |
 | `src/snd_mix_tt.S` | the sound mixer's inner loops |
 | `src/world_tt.S` | a clip hull's contents at a point, for the game's physics |
+| `src/r_ent_tt.c` | what the TT can leave out when it draws the view: half the world's rows, the world while the view is still, models behind walls, the gun's drawing |
 | `src/tt.h` | what the TT's drivers share |
 | `src/nr_logo.c`, `src/nr_logo.h` | the nr_ logo that types itself in as it starts: the same two files as in other games, under the LGPL, so nothing of TTQuake's goes in them |
 | `src/start_tt.S` | the machine, checked before anything else runs, in place of MiNTLib's check: on an ST, or a Falcon without an FPU, a message that stays until a key |
@@ -66,6 +67,11 @@ converted into planes on one of two screens in ST-RAM, which then swap.
   has drawn on them. id's code draws the whole status bar again when a
   number on it changes, so its rows are kept as they were converted, and
   only the groups of 16 pixels that changed are converted again.
+- While the player stands still, most of the view's rows are the ones the
+  page has already. Each row has a sum of its pixels, and only the rows
+  whose sums differ from the page's are converted, or copied from a
+  SidecarT, which makes the sums as it converts the frame (`put_view`). A
+  row the 2D drew over counts as different.
 - With `vid_scanlines 1`, each canvas row goes to the first of its two
   lines only (`c2p_full1`, `c2p_half2`), and the second, made black once,
   stays so: half the writes to ST-RAM, which the CPU reaches more slowly
@@ -153,6 +159,23 @@ changes how each step is done.
   never splits it, and which side of one it is on comes from the floats'
   bits, with no 68882 instruction.
 
+- **Half the rows** (`r_ent_tt.c`): most of what the world costs is by the
+  row: each span's set-up and divides, and the edges' order. With
+  `r_halfrows 1`, the default, the world is drawn on every other row while
+  the view moves, and each row is copied to the one below it, with its 1/z.
+  The models, the gun, the particles and the 2D are drawn on every row,
+  over it.
+- **The world while the view is still** (`r_ent_tt.c`): the first frame in
+  which the view, the doors and lifts in it and the lights are what they
+  were in the last, the world is drawn on every row and kept, with its 1/z.
+  After that it is put back, and only the models, the gun and the particles
+  are drawn, until something changes. With water, the sky or a texture that
+  moves in view, it is drawn again after three tenths of a second.
+- **The z buffer** (`r_ent_tt.c`): only the models, sprites and particles
+  read it, so the models' and the particles' places in the view are worked
+  out before the world's spans are drawn, and 1/z is written only on the
+  rows they cover.
+
 ## Doors, lifts and other brush models
 
 Most brush models (doors, lifts, ammo boxes) never turn. For those, the
@@ -171,6 +194,20 @@ that crosses the plane just in front of the eye, as the weapon's nearest
 do, goes through id's float clipper. A triangle's left edge and its spans
 are drawn in assembly (`d_polyse_tt.S`), with the steps in registers, to
 the same pixels as id's C.
+
+The server sends every monster and item the player might see from where they
+stand, and in demo1 a third of those in view are behind a wall. A model
+whose box is behind the world at every pixel it covers isn't drawn
+(`r_ent_tt.c`; on a SidecarT, `R_AliasHidden`).
+
+The gun is nearly always the same picture, as it moves with the view: only
+the walk's bob and a shot's kick change its place. With `r_guncache 1`, the
+default, its pixels are kept each time it is drawn, up to 24 pictures of
+it, and put back while its place is within a fraction of a unit of a
+picture's. It is drawn last, over everything. Its light comes from above
+the player, not from the level's east as id's does, so turning doesn't
+change it, and a picture is darkened to the light where the player stands
+as it is put back (`r_ent_tt.c`).
 
 ## Particles
 
@@ -263,8 +300,8 @@ screens and the sound buffer leave of ST-RAM: on a TT with TT-RAM, in
 TT-RAM. The cache for sounds and models fills what a level leaves of the
 hunk, and then the other RAM's largest block (`Cache_Arena`, `zone.c`):
 on a TT, about 1.4 MB of its 2 MB of ST-RAM. It gives up the oldest when
-it needs room. A shareware level takes 5 to 6 MB, with its sounds and
-models (the `ttmem` command shows what each part takes). With 8 MB of
+it needs room. What `r_ent_tt.c` keeps takes 165 KB of the hunk. A shareware level takes
+5 to 6 MB, with its sounds and models (the `ttmem` command shows what each part takes). With 8 MB of
 TT-RAM the hunk is 6.6 MB, and every level loads. With 16 MB the hunk is
 14.6 MB, and the cache keeps every level's sounds and models with about
 5 MB to spare. id's Quake read a map whole into the hunk before it

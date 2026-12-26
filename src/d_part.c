@@ -63,11 +63,9 @@ TTQuake: in integers, from the particle's iorg and R_DrawParticles' view
 space in 2^-16 units, and u, v and izi as id's floats give them, but for
 the odd pixel at the view's edge
 */
-void D_DrawParticle (particle_t *pparticle)
+static inline qboolean D_PlaceParticle (particle_t *pparticle, partspot_t *s)
 {
-	byte	*pdest;
-	short	*pz;
-	int		i, izi, pix, count, u, v, x, y, z, t2, color;
+	int		izi, pix, u, v, x, y, z, t2;
 
 // transform point
 	x = (pparticle->iorg[0] - r_piorg[0]) >> 13;
@@ -75,22 +73,19 @@ void D_DrawParticle (particle_t *pparticle)
 	z = (pparticle->iorg[2] - r_piorg[2]) >> 13;
 	t2 = x * r_pimat[2][0] + y * r_pimat[2][1] + z * r_pimat[2][2];
 	if (t2 < (int)(PARTICLE_Z_CLIP * 65536))
-		return;
+		return false;
 
 // project the point
 	u = (r_pixc + TT_MulDiv (x * r_pimat[0][0] + y * r_pimat[0][1] +
 			z * r_pimat[0][2], r_pixs, t2)) >> 16;
 	if (u > d_vrectright_particle || u < d_vrectx)
-		return;
+		return false;
 	v = (r_piyc - TT_MulDiv (x * r_pimat[1][0] + y * r_pimat[1][1] +
 			z * r_pimat[1][2], r_piys, t2)) >> 16;
 	if (v > d_vrectbottom_particle || v < d_vrecty)
-		return;
+		return false;
 
-	pz = d_pzbuffer + (d_zwidth * v) + u;
-	pdest = d_viewbuffer + d_scantable[v] + u;
 	izi = 0x80000000u / (unsigned)t2;	// 1/z * 0x8000
-	color = pparticle->icolor;
 
 	pix = izi >> d_pix_shift;
 
@@ -99,6 +94,22 @@ void D_DrawParticle (particle_t *pparticle)
 	else if (pix > d_pix_max)
 		pix = d_pix_max;
 
+	s->u = u;
+	s->v = v;
+	s->izi = izi;
+	s->pix = pix;
+	s->color = pparticle->icolor;
+	return true;
+}
+
+static void D_PutParticle (partspot_t *s)
+{
+	byte	*pdest;
+	short	*pz;
+	int		i, izi = s->izi, pix = s->pix, count, color = s->color;
+
+	pz = d_pzbuffer + d_zwidth * s->v + s->u;
+	pdest = d_viewbuffer + d_scantable[s->v] + s->u;
 	for (count = pix << d_y_aspect_shift ; count ;
 		 count--, pz += d_zwidth, pdest += screenwidth)
 	{
@@ -111,6 +122,46 @@ void D_DrawParticle (particle_t *pparticle)
 			}
 		}
 	}
+}
+
+void D_DrawParticle (particle_t *pparticle)
+{
+	partspot_t	s;
+
+	if (D_PlaceParticle (pparticle, &s))
+		D_PutParticle (&s);
+}
+
+/* TTQuake: the two halves apart, for a list of particles: the rows of the
+ * z buffer they need are known before the world's spans are drawn
+ * (r_ent_tt.c). D_PlaceParticles gives how many of the list can be seen,
+ * or -1 if that is more than most. */
+int D_PlaceParticles (particle_t *p, int time, partspot_t *s, int most)
+{
+	int		n = 0;
+
+	for ( ; p ; p = p->next)
+	{
+		if (TT_FBITS (p->die) < time)
+			continue;		// R_DrawParticles removes it
+		if (n == most)
+			return -1;
+		if (D_PlaceParticle (p, s))
+		{
+			memset (d_zrows + s->v, 1, s->pix << d_y_aspect_shift);
+			s++;
+			n++;
+		}
+	}
+	if (n)
+		d_zany = 1;
+	return n;
+}
+
+void D_PutParticles (partspot_t *s, int n)
+{
+	for ( ; n ; n--, s++)
+		D_PutParticle (s);
 }
 #else
 void D_DrawParticle (particle_t *pparticle)

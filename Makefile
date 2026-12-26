@@ -85,7 +85,7 @@ QUAKE := cl_demo cl_input cl_main cl_parse cl_tent chase cmd common console \
 	r_surf r_part r_vars screen sbar sv_main sv_phys sv_move sv_user zone \
 	view wad world snd_dma snd_mem snd_mix cd_null
 # the TT's own
-TT := sys_tt vid_tt in_tt in_pad_tt snd_tt sc_tt sc_pack_tt nr_logo
+TT := sys_tt vid_tt in_tt in_pad_tt snd_tt sc_tt sc_pack_tt nr_logo r_ent_tt
 # start_tt, MiNTLib's start-up's check of the machine, comes last, so that
 # none of the code before it moves
 TTASM := c2p_tt d_polyse_tt d_scan_tt r_edge_tt r_surf_tt snd_mix_tt world_tt \

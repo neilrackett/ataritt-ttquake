@@ -163,7 +163,8 @@ static void cmd_hello(const uint16_t *w, uint32_t n) {
   if (err) add_error(err);
   status_set(MD_ST_PAKS_OK, ok);
   status_set(MD_ST_CAPS,
-             (uint16_t)(MD_CAP_LEVEL | (md_sd_ok() ? MD_CAP_PAK_COPY : 0)));
+             (uint16_t)(MD_CAP_LEVEL | MD_CAP_ROWSUMS |
+                        (md_sd_ok() ? MD_CAP_PAK_COPY : 0)));
   status_set(MD_ST_PACK_MAX_KB, (uint16_t)(md_pack_max() / 1024u));
   s_frame_part = 0;
   s_level_words = 0;
@@ -248,7 +249,9 @@ static void render(uint16_t seq) {
   mdfw_app_view(chunky(), MD_VIEW_MAX_W, (int)vw, (int)vh);
 #endif
   const uint32_t t1 = time_us_32();
-  md_video_c2p(chunky(), MD_VIEW_MAX_W, frame_buffer(), vw, vh);
+  md_video_c2p(chunky(), MD_VIEW_MAX_W, frame_buffer(), vw, vh,
+               (uint16_t *)(s_rom_base + MD_SUMS_LO_OFFSET),
+               (uint16_t *)(s_rom_base + MD_SUMS_HI_OFFSET));
   const uint32_t t2 = time_us_32();
   status_set(MD_ST_EDGES, st.edges);
   status_set(MD_ST_SURFS, st.surfs);
