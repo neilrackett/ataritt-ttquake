@@ -40,7 +40,7 @@ rewritten does one or more of these:
 | `src/snd_mix_tt.S` | the sound mixer's inner loops |
 | `src/world_tt.S` | a clip hull's contents at a point, for the game's physics |
 | `src/tt.h` | what the TT's drivers share |
-| `src/splash_tt.c` | the nr_ splash as it starts, made from `tools/splash.png` by `tools/png2splash.py` |
+| `src/nr_logo.c`, `src/nr_logo.h` | the nr_ logo that types itself in as it starts: the same two files as in other games, under the LGPL, so nothing of TTQuake's goes in them |
 | `src/start_tt.S` | the machine, checked before anything else runs, in place of MiNTLib's check: on an ST, or a Falcon without an FPU, a message that stays until a key |
 | `src/sc_tt.c` | a SidecarT drawing the 3D view: finding it and copying the paks to it, each level, each frame's records, the copy |
 | `src/sc_pack_tt.c` | what a level's pack for the SidecarT holds, and where its files are |

@@ -57,6 +57,7 @@
 #include "d_local.h"
 #include "tt.h"
 #include "sc_tt.h"
+#include "nr_logo.h"
 
 viddef_t vid;					// global video state
 unsigned short d_8to16table[256];
@@ -120,9 +121,7 @@ static unsigned short old_st_palette[16];
 static unsigned long old_palette[256];
 static unsigned long hw_palette[256];	// as the registers take it
 static int palette_changed;
-static int splash_up;			// the splash (splash_show) on screen
-static unsigned long splash_clock;	// TT_HZ200 as it went up
-static void splash_show (void);
+static int logo_up;				// the nr_ logo (nr_logo.c) has the screen
 
 // the conversions for the layout and vid_scanlines: a run of canvas rows,
 // and of the 3D view's; and how SC_CopyRows lays the view's rows
@@ -581,8 +580,28 @@ void VID_Init (unsigned char *palette)
 	shown = 0;
 	flip_clock = TT_FRCLOCK;
 
-	VID_SetPalette (palette);	// written as the splash goes
-	splash_show ();
+	VID_SetPalette (palette);	// written with the first page after the logo
+	logo_up = 1;
+	nr_logo_start (0);
+}
+
+/*
+================
+VID_TT_LogoEnd
+
+The nr_ logo types itself in on the page on screen from when the mode is
+set, while Host_Init loads the rest, and for 3 seconds at least. It has
+the screen and its first colours until here, so VID_Update does nothing
+meanwhile; what the 2D has drawn by then is converted after.
+================
+*/
+void VID_TT_LogoEnd (void)
+{
+	if (!logo_up)
+		return;
+	nr_logo_finish ();
+	logo_up = 0;
+	mark_all ();
 }
 
 /*
@@ -613,6 +632,7 @@ void VID_TT_Restore (void)
 
 void VID_Shutdown (void)
 {
+	VID_TT_LogoEnd ();	// an error while loading: it would go on setting colours
 	VID_TT_Restore ();
 }
 
@@ -787,56 +807,6 @@ static void convert_bar (byte *dst, int y0, int bit)
 	bar_busy = (left & DIRTY_PAGES & ~bit) != 0;
 }
 
-/*
-================
-The splash
-
-nr_ (splash_tt.c), on the page on screen in its own colours as soon as
-the mode is set, while Host_Init loads the rest, as atarist-reminiscence
-shows it. VID_Update leaves the screen alone until VID_TT_SplashEnd has
-held it 3 seconds; what the 2D draws meanwhile is converted after.
-================
-*/
-static void splash_show (void)
-{
-	unsigned long words[256];
-	const unsigned char *p = splash_rle, *end = splash_rle + splash_rle_bytes;
-	byte *dst = canvas + (CANVAS_H - splash_h) / 2 * CANVAS_W;
-	byte *last = dst + splash_h * CANVAS_W;
-	int i;
-
-	// its rows are the canvas's width, so the runs go on from row to row
-	for ( ; p < end && dst + p[0] <= last; p += 2)
-	{
-		memset (dst, p[1], p[0]);
-		dst += p[0];
-	}
-	mark_all ();
-	convert_runs (page[shown], 0, CANVAS_H, 0, CANVAS_W, 1 << shown);
-	memset (canvas, 0, CANVAS_W * CANVAS_H);
-	mark_all ();
-
-	for (i = 0; i < 256; i++)
-	{
-		p = splash_palette[i < splash_colours ? i : 0];
-		words[i] = hw_word (p[0], p[1], p[2]);
-	}
-	put_palette (words);
-	splash_up = 1;
-	splash_clock = TT_HZ200;
-}
-
-void VID_TT_SplashEnd (void)
-{
-	if (!splash_up)
-		return;
-	while (TT_HZ200 - splash_clock < 3 * 200)
-		;
-	splash_up = 0;
-	palette_changed = 1;	// Quake's, with the next page
-	mark_all ();
-}
-
 /* a group of 16 canvas pixels that the 2D left alone: TRANSPARENT is 255,
  * so its four longs ANDed are all ones */
 static inline int group_clear (const unsigned long *l)
@@ -927,8 +897,8 @@ void VID_Update (vrect_t *rects)
 	int y, y0, y1;
 	int bus = 0;
 
-	if (splash_up)
-		return;		// the screen is the splash's until VID_TT_SplashEnd
+	if (logo_up)
+		return;		// the screen is the logo's until VID_TT_LogoEnd
 
 	// the status bar's changes
 	bar_changes (view_drawn && view.width ? view.y + view.height : 0);

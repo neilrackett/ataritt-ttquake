@@ -680,7 +680,7 @@ static void game_main (void)
 	if (setjmp (quit_jmp))
 		return;
 	Host_Init (&parms);
-	VID_TT_SplashEnd ();	// up 3 seconds at least
+	VID_TT_LogoEnd ();	// up 3 seconds at least
 	oldtime = Sys_FloatTime ();
 	for (;;)
 	{
