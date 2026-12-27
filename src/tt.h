@@ -63,7 +63,8 @@ void TT_Say (const char *fmt, ...) __attribute__ ((format (printf, 1, 2)));
 /* vid_tt.c (and its part in vid.h) */
 void VID_TT_Restore (void);
 void VID_TT_Box (const char *title, const char *text, int done);	/* of 256 */
-void VID_TT_LogoEnd (void);		/* from game_main, once Host_Init is done */
+void VID_TT_LogoStart (void);	/* from game_main, before Host_Init */
+void VID_TT_LogoEnd (void);		/* and once it is done */
 
 /* r_ent_tt.c: a sum of each of the view's rows, if it may be what it was */
 qboolean R_RowSums (unsigned long *sums, int rows);

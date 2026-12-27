@@ -76,6 +76,16 @@ MiNTLib, which is built for a 68020. It is last in the link, so it moves
 nothing. To try it, boot Hatari as an ST with EmuTOS (`--machine st`).
 A 1 MB ST can't load the program at all, and TOS says so.
 
+**The start-up logo** (`nr_logo.c`, `.h`: the same two files in all of
+Neil's games, so never changed here) has the screen from before
+`Host_Init` until it is done (`VID_TT_LogoStart`, `VID_TT_LogoEnd`).
+Whatever TTQuake prints to TOS in between would go into the picture:
+`Sys_Printf` prints nothing once the mode is set (`sys_video_up`). What a
+player must read is said with `TT_Say` before the logo or after
+`TT_Restore`, and what only a test needs with `say_test`, which prints
+with `-text` alone and logs with `-condebug` always. `-text` has no logo,
+and TOS's screen until `Host_Init` is done.
+
 ## Test
 
 `tools/test_hatari.sh NAME SCRIPT [SECONDS]` runs a script headless; the

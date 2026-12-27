@@ -121,7 +121,9 @@ static unsigned short old_st_palette[16];
 static unsigned long old_palette[256];
 static unsigned long hw_palette[256];	// as the registers take it
 static int palette_changed;
-static int logo_up;				// the nr_ logo (nr_logo.c) has the screen
+static int rows_lost;			// a Falcon's RGB or TV with 200 rows
+static int loading;				// until Host_Init is done: the nr_ logo
+								// (nr_logo.c) has the screen, or TOS's text
 
 // the conversions for the layout and vid_scanlines: a run of canvas rows,
 // and of the 3D view's; and how SC_CopyRows lays the view's rows
@@ -486,14 +488,118 @@ static int falcon_window (void)
 
 /*
 ================
+set_mode
+
+TT low, or a Falcon's 256 colours, with page 0 on screen: from here
+nothing is to be printed to TOS, whose text would go into the picture
+================
+*/
+static void set_mode (void)
+{
+	int vga;
+
+	sys_video_up = 1;
+	mode_set = 1;
+	if (tt_falcon)
+	{
+		vga = VgetMonitor () == MON_VGA;
+		// TOS sets colours of its own a blank or two after: ours go after
+		VsetScreen (page[0], page[0], 3, falcon_mode (vga));
+		rows_lost = !vga && !falcon_window ();
+		wait_vbl ();
+		wait_vbl ();
+	}
+	else
+		Setscreen (page[0], page[0], TT_LOW_REZ);
+	shown = 0;
+	flip_clock = TT_FRCLOCK;
+}
+
+/*
+================
+VID_TT_LogoStart
+
+Before Host_Init, so that all of its loading is under the nr_ logo, which
+types itself in on the page on screen until VID_TT_LogoEnd. It has the
+screen and its first colours meanwhile, so VID_Update does nothing. With
+-text there is no logo: the mode is the desktop's until then, and what
+Host_Init prints goes to it (Sys_Printf).
+================
+*/
+void VID_TT_LogoStart (void)
+{
+	byte *pages;
+	long page_bytes;
+	int i;
+
+	// the pages: on 256 bytes, as the video base's low byte isn't on every
+	// machine
+	row_bytes = tt_falcon ? LINE_BYTES : 2 * LINE_BYTES;
+	page_bytes = (long)row_bytes * CANVAS_H;
+	pages = TT_AllocST (2 * page_bytes + 256);
+	if (!pages)
+		Sys_Error ("VID_TT_LogoStart: no ST-RAM for the screen");
+	pages = (byte *)(((unsigned long)pages + 255) & ~255UL);
+	page[0] = pages;
+	page[1] = pages + page_bytes;
+	memset (pages, 0, 2 * page_bytes);
+
+	old_log = Logbase ();
+	old_phys = Physbase ();
+	if (tt_falcon)
+	{
+		if (VgetMonitor () == MON_MONO)
+			Sys_Error ("TTQuake needs a colour monitor on a Falcon");
+		old_mode = VsetMode (-1);
+		for (i = 0; i < 16; i++)
+			old_st_palette[i] = ST_PALETTE[i];
+		for (i = 0; i < 256; i++)
+			old_palette[i] = FALCON_PALETTE[i];
+	}
+	else
+	{
+		old_mode = Getrez ();
+		for (i = 0; i < 256; i++)
+			old_palette[i] = TT_PALETTE[i];
+	}
+
+	loading = 1;
+	if (COM_CheckParm ("-text"))
+		return;
+	set_mode ();
+	nr_logo_start (0);
+}
+
+/*
+================
+VID_TT_LogoEnd
+
+Once Host_Init is done: the logo goes, after its 3 seconds at least, and
+what the 2D has drawn by then is converted, with the game's colours.
+================
+*/
+void VID_TT_LogoEnd (void)
+{
+	if (!loading)
+		return;
+	if (mode_set)
+		nr_logo_finish ();
+	else
+		set_mode ();	// -text
+	loading = 0;
+	mark_all ();
+	if (rows_lost)
+		Con_Printf ("The Falcon's screen shows 200 of the 240 rows\n");
+}
+
+/*
+================
 VID_Init
 ================
 */
 void VID_Init (unsigned char *palette)
 {
-	byte *pages;
-	long page_bytes;
-	int size, i, vga = 0;
+	int size, i;
 
 	Cmd_AddCommand ("ttshot", VID_Shot_f);
 	Cvar_RegisterVariable (&vid_scanlines);
@@ -536,78 +642,8 @@ void VID_Init (unsigned char *palette)
 		D_InitCaches (Hunk_HighAllocName (size, "surfcache"), size);
 	}
 
-	// the pages: on 256 bytes, as the video base's low byte isn't on every
-	// machine
-	row_bytes = tt_falcon ? LINE_BYTES : 2 * LINE_BYTES;
-	page_bytes = (long)row_bytes * CANVAS_H;
-	pages = TT_AllocST (2 * page_bytes + 256);
-	if (!pages)
-		Sys_Error ("VID_Init: no ST-RAM for the screen");
-	pages = (byte *)(((unsigned long)pages + 255) & ~255UL);
-	page[0] = pages;
-	page[1] = pages + page_bytes;
-	memset (pages, 0, 2 * page_bytes);
 	set_layout ();
-
-	old_log = Logbase ();
-	old_phys = Physbase ();
-	if (tt_falcon)
-	{
-		i = VgetMonitor ();
-		if (i == MON_MONO)
-			Sys_Error ("TTQuake needs a colour monitor on a Falcon");
-		vga = i == MON_VGA;
-		old_mode = VsetMode (-1);
-		for (i = 0; i < 16; i++)
-			old_st_palette[i] = ST_PALETTE[i];
-		for (i = 0; i < 256; i++)
-			old_palette[i] = FALCON_PALETTE[i];
-	}
-	else
-	{
-		old_mode = Getrez ();
-		for (i = 0; i < 256; i++)
-			old_palette[i] = TT_PALETTE[i];
-	}
-
-	sys_video_up = 1;
-	mode_set = 1;
-	if (tt_falcon)
-	{
-		// TOS sets colours of its own a blank or two after: ours go after
-		VsetScreen (page[0], page[0], 3, falcon_mode (vga));
-		if (!vga && !falcon_window ())
-			Con_Printf ("The Falcon's screen shows 200 of the 240 rows\n");
-		wait_vbl ();
-		wait_vbl ();
-	}
-	else
-		Setscreen (page[0], page[0], TT_LOW_REZ);
-	shown = 0;
-	flip_clock = TT_FRCLOCK;
-
 	VID_SetPalette (palette);	// written with the first page after the logo
-	logo_up = 1;
-	nr_logo_start (0);
-}
-
-/*
-================
-VID_TT_LogoEnd
-
-The nr_ logo types itself in on the page on screen from when the mode is
-set, while Host_Init loads the rest, and for 3 seconds at least. It has
-the screen and its first colours until here, so VID_Update does nothing
-meanwhile; what the 2D has drawn by then is converted after.
-================
-*/
-void VID_TT_LogoEnd (void)
-{
-	if (!logo_up)
-		return;
-	nr_logo_finish ();
-	logo_up = 0;
-	mark_all ();
 }
 
 /*
@@ -638,7 +674,9 @@ void VID_TT_Restore (void)
 
 void VID_Shutdown (void)
 {
-	VID_TT_LogoEnd ();	// an error while loading: it would go on setting colours
+	if (loading && mode_set)
+		nr_logo_finish ();	// an error: it would go on setting colours
+	loading = 0;
 	VID_TT_Restore ();
 }
 
@@ -952,7 +990,7 @@ void VID_Update (vrect_t *rects)
 	int y, y0, y1;
 	int bus = 0;
 
-	if (logo_up)
+	if (loading)
 		return;		// the screen is the logo's until VID_TT_LogoEnd
 
 	// the status bar's changes

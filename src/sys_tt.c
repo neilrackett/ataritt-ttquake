@@ -72,8 +72,9 @@ extern qboolean con_debuglog;
 static jmp_buf quit_jmp;
 static int quit_code;
 static int restored;
-/* 0 until the video mode is set: until then Sys_Printf writes to TOS's
- * console, which afterwards would draw into the picture */
+/* 0 until the video mode is set, before Host_Init, or after it with -text:
+ * until then Sys_Printf writes to TOS's console, which afterwards would
+ * draw into the picture */
 int sys_video_up;
 static char sys_error_text[1024];
 
@@ -492,17 +493,17 @@ void Sys_Error (char *error, ...)
 #define SAY_LOG	"TTQUAKE.LOG"
 static int say_log;
 
-void TT_Say (const char *fmt, ...)
+static void say (int show, const char *fmt, va_list argptr)
 {
 	static char text[512];		// the cartridge's text is up to 256
-	va_list argptr;
 	long fh;
 
-	va_start (argptr, fmt);
 	vsnprintf (text, sizeof (text), fmt, argptr);
-	va_end (argptr);
-	fputs (text, stdout);
-	fflush (stdout);
+	if (show)
+	{
+		fputs (text, stdout);
+		fflush (stdout);
+	}
 	if (!say_log)
 		return;
 	fh = Fopen (SAY_LOG, 1);
@@ -514,6 +515,27 @@ void TT_Say (const char *fmt, ...)
 		Fwrite (fh, strlen (text), text);
 		Fclose (fh);
 	}
+}
+
+/* what the player must read */
+void TT_Say (const char *fmt, ...)
+{
+	va_list argptr;
+
+	va_start (argptr, fmt);
+	say (1, fmt, argptr);
+	va_end (argptr);
+}
+
+/* and what only a test needs: on the screen with -text, where the nr_ logo
+ * is about to be without */
+static void say_test (const char *fmt, ...)
+{
+	va_list argptr;
+
+	va_start (argptr, fmt);
+	say (COM_CheckParm ("-text"), fmt, argptr);
+	va_end (argptr);
 }
 
 void Sys_Printf (char *fmt, ...)
@@ -679,6 +701,7 @@ static void game_main (void)
 
 	if (setjmp (quit_jmp))
 		return;
+	VID_TT_LogoStart ();
 	Host_Init (&parms);
 	VID_TT_LogoEnd ();	// up 3 seconds at least
 	oldtime = Sys_FloatTime ();
@@ -849,7 +872,7 @@ int main (int argc, char **argv)
 	old_term = (void (*) (void))Setexc (0x102, (void *)term_handler);
 	speaker_off ();
 
-	TT_Say ("TTQuake: %ldK for the hunk at %08lx, %ldK for the cache at"
+	say_test ("TTQuake: %ldK for the hunk at %08lx, %ldK for the cache at"
 			" %08lx, program at %08lx%s\r\n", size / 1024, (long)base,
 			arena ? arena_size / 1024 : 0, (long)arena, (long)main,
 			tt_lean ? ", lean" : "");

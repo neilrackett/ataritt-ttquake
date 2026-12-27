@@ -41,6 +41,11 @@ once the game is up. Lines starting `#` are comments. A `.cfg` file with
 the same name beside the script becomes `ID1/AUTOEXEC.CFG` for the run,
 for commands that must come one after another, with `wait` between them.
 
+`-text` leaves out the nr_ logo: TOS's screen stays until TTQuake has
+loaded, with what it prints meanwhile, its memory first. Without it only
+what a player must read is printed there, before the logo or after an
+error, and `TTQUAKE.LOG` has the same either way.
+
 | Script | What it does |
 | --- | --- |
 | `demo1` | plays demo1 as a timedemo, then quits: its frames a second, and with `PROF=1` the profile to read |

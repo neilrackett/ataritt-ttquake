@@ -145,7 +145,8 @@ Type these in the console, or put them in `ID1/AUTOEXEC.CFG`:
 
 Start TTQuake with `-nosound` for no sound at all, and `-sndspeed 6258` for
 sound at 6258 Hz, which takes less of the 68030's time (a TT's only: a
-Falcon has no 6258 Hz). A program can't be
+Falcon has no 6258 Hz). `-text` leaves out the logo, and shows what
+TTQuake prints as it loads instead. A program can't be
 given a command line when it's a `.TOS`: rename it `TTQUAKE.TTP`, or put
 the words in a file called `ARGS.TXT` beside it.
 

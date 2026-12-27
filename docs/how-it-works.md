@@ -51,6 +51,14 @@ rewritten does one or more of these:
 
 ## The screen
 
+TTQuake sets its mode as soon as it has its memory, before Quake's own
+start-up (`VID_TT_LogoStart`, from `game_main`), so that all of the
+loading is under the nr_ logo, for three seconds at least. A pak being
+copied to a SidecarT, or too little memory, is said on TOS's screen
+before that, and an error while loading after the logo is taken down.
+With `-text` the mode is set once Quake has loaded, and what it prints
+goes to TOS's screen until then.
+
 TT low is 320x480 in 256 colours, in eight interleaved planes. Quake draws
 into chunky buffers in TT-RAM, one byte a pixel, and each frame is
 converted into planes on one of two screens in ST-RAM, which then swap.
