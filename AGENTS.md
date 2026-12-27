@@ -330,11 +330,11 @@ game, not by Hatari's frames a second alone.
   leave out, as id's renderer itself has little left to give. By
   `fpucost.py`:
 
-    | ms a frame | before | now |
-    | --- | --- | --- |
-    | `play` | 332 | 232 |
-    | `still`, before with the settings below at 0 | 415 | 39 |
-    | `demo1` | 530 | 419 |
+    | ms a frame | before | now | with `r_halfrows 1` |
+    | --- | --- | --- | --- |
+    | `play` | 332 | 291 | 232 |
+    | `still`, before with the settings below at 0 | 415 | 39 | 39 |
+    | `demo1` | 530 | 494 | 419 |
 
   - **1/z only where it is read**, models behind walls left out, and the
     gun kept as pictures: `play` 332 to 290 ms, most of it the gun's. The
@@ -347,7 +347,8 @@ game, not by Hatari's frames a second alone.
     demo1, as id's light comes from the level's east and turns against the
     gun. Made at one light, from above, and shaded as they are put back, 3
     in 100 missed in `play`.
-  - **Half the world's rows** (`r_halfrows`): 290 to 232 ms. The rows of
+  - **Half the world's rows** (`r_halfrows`): 290 to 232 ms. Off by
+    default: Neil's choice (27 December 2026). The rows of
     id's renderer are globals (`r_refdef`'s, `ycenter`, `yscale`,
     `screenwidth`), swapped for the world's while it is drawn
     (`R_WorldRows`). Drawing alternate rows on alternate frames was turned

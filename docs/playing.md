@@ -24,11 +24,6 @@ These are the compromises the TT needs, and they are deliberate:
   160x120, each pixel two screen pixels wide and four high. The status
   bar, menus, console and messages are drawn at 320x240, each pixel two
   screen lines high.
-- When the TT draws the view itself, without a SidecarT, the walls,
-  floors and ceilings are drawn on every other row of the view while it
-  moves, and each of those rows is shown twice. Once you stand still they
-  are drawn on every row. Monsters, items and your weapon always have
-  every row. The setting `r_halfrows` changes that.
 - Sound is 8-bit mono at 12517 Hz.
 - Particles (blood, sparks, explosions, trails) are thinned out: one in
   two is drawn, and the setting `r_particles` changes that (see below).
@@ -139,7 +134,7 @@ Type these in the console, or put them in `ID1/AUTOEXEC.CFG`:
 | `r_particles 0` to `4` | Draws one particle in that many: 1 draws them all, 2 (the default) half, 0 none. Fewer is faster in a fight. |
 | `r_muzzlelight 0` or `1` | 1 lets a weapon's flash light the walls, as in id's Quake; 0 (the default) lights only the models. 1 is slower each time you fire. |
 | `r_flatlightstyles 0` or `1` | 1 (the default) holds a light that flickers or pulses at its average brightness; 0 animates it, as id's Quake does, which is slower where there are such lights. |
-| `r_halfrows 0` to `2` | With the TT drawing the view, how many rows the walls, floors and ceilings are drawn on: 1 (the default) every other row while the view moves, each shown twice so that there are no gaps, and every row once it is still; 2 always every other row; 0 always every row, which is slower. |
+| `r_halfrows 0` to `2` | With the TT drawing the view, how many rows the walls, floors and ceilings are drawn on: 0 (the default) every row; 1 every other row while the view moves, each shown twice so that there are no gaps, and every row once it is still, which is faster; 2 always every other row. Monsters, items and your weapon always have every row. |
 | `r_keepworld 0` or `1` | With the TT drawing the view, 1 (the default) keeps the picture of the level while you stand still, and draws only what moves in it; 0 draws it all again each frame, which is slower. |
 | `r_guncache 0` or `1` | With the TT drawing the view, 1 (the default) keeps pictures of the weapon in your hands and uses them again, lit evenly from above; 0 draws it afresh each frame, lit from one side of the level, as id's Quake does, which is slower. |
 | `r_drawviewmodel 0` or `1` | 0 leaves out the weapon in your hands, which is faster; the status bar still shows which you hold. |

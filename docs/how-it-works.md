@@ -161,8 +161,9 @@ changes how each step is done.
 
 - **Half the rows** (`r_ent_tt.c`): most of what the world costs is by the
   row: each span's set-up and divides, and the edges' order. With
-  `r_halfrows 1`, the default, the world is drawn on every other row while
-  the view moves, and each row is copied to the one below it, with its 1/z.
+  `r_halfrows 1` (0 is the default) the world is drawn on every other row
+  while the view moves, and each row is copied to the one below it, with
+  its 1/z.
   The models, the gun, the particles and the 2D are drawn on every row,
   over it.
 - **The world while the view is still** (`r_ent_tt.c`): the first frame in

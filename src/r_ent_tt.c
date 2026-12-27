@@ -39,7 +39,7 @@ extern cvar_t	d_mipcap, d_mipscale;
 
 cvar_t	r_guncache = {"r_guncache", "1", true};
 
-cvar_t	r_halfrows = {"r_halfrows", "1", true};
+cvar_t	r_halfrows = {"r_halfrows", "0", true};
 cvar_t	r_keepworld = {"r_keepworld", "1", true};
 
 byte	d_zrows[MAXVIEWROWS];	// the rows whose 1/z is needed this frame
@@ -190,8 +190,8 @@ qboolean R_EntVisible (int i)
 THE WORLD'S ROWS
 
 r_halfrows: the world drawn on every other row of the view, and each shown
-twice: 1, while the view moves, and on every row once it is still
-(r_keepworld); 2, always; 0, never. Most of what the world costs is by the
+twice: 0, the default, never; 1, while the view moves, and on every row once
+it is still (r_keepworld); 2, always. Most of what the world costs is by the
 row (its spans' set-up, their divides, the edges' order), so half the rows
 save more than half the columns would. Models, the gun, particles and the 2D
 keep every row.
