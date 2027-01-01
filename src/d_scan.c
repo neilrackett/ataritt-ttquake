@@ -541,6 +541,127 @@ level it is that much smaller, a power of two that joins the scale common
 to s, t and 1/z.
 ==============
 */
+/*
+==============
+D_AffineSpans
+
+TTQuake: a surface whose 1/z hardly changes across it, as one far away or
+one the eye faces squarely: s and t are then nearly straight lines across
+the screen, and each span takes them from the surface's steps, with no
+divide (tt_affinespans). They are made at the middle of the box its spans
+are in, where s is S/Z: its slope there is (S's step - s * Z's step) / Z.
+At the box's edge, half its size D away, that puts the texture out of
+place by about D/4 pixels times 1/z's change across the box, as a part of
+itself. d_affine is the most pixels that may be, and 0 for never. False
+if the surface's are more, and its spans are still to draw.
+==============
+*/
+typedef struct
+{
+	int		s0, su, sv;
+	int		t0, tu, tv;
+} ttaffine_t;
+
+void tt_affinespans (espan_t *pspan, ttaffine_t *g);
+
+cvar_t	d_affine = {"d_affine", "1.5", true};
+
+static qboolean D_AffineSpans (msurface_t *pface, int miplevel, espan_t *pspan)
+{
+	static const float	mipscale[4] = {65536, 32768, 16384, 8192};
+	mtexinfo_t	*tex = pface->texinfo;
+	ttaffine_t	g;
+	espan_t		*p;
+	int			u0, u1, v0, v1, d;
+	float		zu, zv, z0, a, b, lo, hi, uc, vc, iz, m, es, et, sc, du, dv;
+
+	// the box of its spans: they come in the rows' order, either way
+	u0 = pspan->u;
+	u1 = u0 + pspan->count;
+	v0 = v1 = pspan->v;
+	for (p = pspan->pnext ; p ; p = p->pnext)
+	{
+		if (p->u < u0)
+			u0 = p->u;
+		if (p->u + p->count > u1)
+			u1 = p->u + p->count;
+		v1 = p->v;
+	}
+	if (v1 < v0)
+	{
+		d = v0;
+		v0 = v1;
+		v1 = d;
+	}
+	u1--;
+	d = u1 - u0;
+	if (v1 - v0 > d)
+		d = v1 - v0;
+
+	// 1/z at the box's corners: the least and the most
+	zu = d_zistepu;
+	zv = d_zistepv;
+	z0 = d_ziorigin;
+	a = zu * u0;
+	b = zu * u1;
+	if (a > b)
+	{
+		lo = b;
+		hi = a;
+	}
+	else
+	{
+		lo = a;
+		hi = b;
+	}
+	a = zv * v0;
+	b = zv * v1;
+	if (a > b)
+	{
+		lo += b;
+		hi += a;
+	}
+	else
+	{
+		lo += a;
+		hi += b;
+	}
+	hi -= lo;
+	lo += z0;
+	if (lo <= 0 || (d + 1) * hi > 4 * d_affine.value * lo)
+		return false;
+
+	uc = (u0 + u1) * 0.5f;
+	vc = (v0 + v1) * 0.5f;
+	iz = 1.0f / (zu * uc + zv * vc + z0);
+	m = mipscale[miplevel];
+	es = tex->grad[0][3] - pface->texturemins[0];
+	et = tex->grad[1][3] - pface->texturemins[1];
+
+	// s over 1/z is the texinfo's gradient, and the eye's s less
+	// texturemins, which is the same everywhere: so s is that, and the
+	// gradient times z
+	sc = (tex->grad[0][0] * uc + tex->grad[0][1] * vc + tex->grad[0][2]) * iz;
+	du = (tex->grad[0][0] - sc * zu) * iz;
+	dv = (tex->grad[0][1] - sc * zv) * iz;
+	g.su = TT_FRound (du * m);
+	g.sv = TT_FRound (dv * m);
+	g.s0 = TT_FRound ((sc + es - du * uc - dv * vc) * m);
+
+	sc = (tex->grad[1][0] * uc + tex->grad[1][1] * vc + tex->grad[1][2]) * iz;
+	du = (tex->grad[1][0] - sc * zu) * iz;
+	dv = (tex->grad[1][1] - sc * zv) * iz;
+	g.tu = TT_FRound (du * m);
+	// under half a texel's change across the box: t stays along a span
+	if (abs (g.tu) * (u1 - u0) < 0x8000)
+		g.tu = 0;
+	g.tv = TT_FRound (dv * m);
+	g.t0 = TT_FRound ((sc + et - du * uc - dv * vc) * m);
+
+	tt_affinespans (pspan, &g);
+	return true;
+}
+
 void D_DrawSurfSpans (msurface_t *pface, int miplevel, espan_t *pspan)
 {
 	static const double	mipscale[4] = {1, 0.5, 0.25, 0.125};
@@ -560,6 +681,9 @@ void D_DrawSurfSpans (msurface_t *pface, int miplevel, espan_t *pspan)
 
 	bbextents = ((pface->extents[0] << 16) >> miplevel) - 1;
 	bbextentt = ((pface->extents[1] << 16) >> miplevel) - 1;
+
+	if (d_affine.value && D_AffineSpans (pface, miplevel, pspan))
+		return;
 
 	zu = d_zistepu;
 	zv = d_zistepv;

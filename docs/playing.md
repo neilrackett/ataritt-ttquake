@@ -24,6 +24,10 @@ These are the compromises the TT needs, and they are deliberate:
   160x120, each pixel two screen pixels wide and four high. The status
   bar, menus, console and messages are drawn at 320x240, each pixel two
   screen lines high.
+- With the TT drawing the view, a wall, floor or ceiling that is small on
+  the screen, far away or seen square on is textured without perspective,
+  which is faster. Its texture is at most a pixel or so of the view out of
+  place. The setting `d_affine 0` draws them all in perspective.
 - Sound is 8-bit mono at 12517 Hz.
 - Particles (blood, sparks, explosions, trails) are thinned out: one in
   two is drawn, and the setting `r_particles` changes that (see below).
@@ -135,6 +139,8 @@ Type these in the console, or put them in `ID1/AUTOEXEC.CFG`:
 | `r_muzzlelight 0` or `1` | 1 lets a weapon's flash light the walls, as in id's Quake; 0 (the default) lights only the models. 1 is slower each time you fire. |
 | `r_flatlightstyles 0` or `1` | 1 (the default) holds a light that flickers or pulses at its average brightness; 0 animates it, as id's Quake does, which is slower where there are such lights. |
 | `r_halfrows 0` to `2` | With the TT drawing the view, how many rows the walls, floors and ceilings are drawn on: 0 (the default) every row; 1 every other row while the view moves, each shown twice so that there are no gaps, and every row once it is still, which is faster; 2 always every other row. Monsters, items and your weapon always have every row. |
+| `d_affine 0` to `3` | With the TT drawing the view, how far out of place a texture may be, in pixels of the view, for its wall, floor or ceiling to be drawn without perspective, which is faster. 1.5 is the default; 0 draws them all in perspective, as id's Quake does; a larger number is a little faster, and textures begin to swim as you turn. |
+| `d_flat 0` to `4` | With the TT drawing the view, which walls, floors and ceilings are drawn in one colour, their texture's average in their own light, which is faster: 0 (the default) none; 1 the furthest; 2 and 3 nearer ones too; 4 all of them. Doors, lifts and boxes of ammunition are drawn as the walls are. Water, lava, the sky, monsters and your weapon keep their textures. |
 | `r_keepworld 0` or `1` | With the TT drawing the view, 1 (the default) keeps the picture of the level while you stand still, and draws only what moves in it; 0 draws it all again each frame, which is slower. |
 | `r_guncache 0` or `1` | With the TT drawing the view, 1 (the default) keeps pictures of the weapon in your hands and uses them again, lit evenly from above; 0 draws it afresh each frame, lit from one side of the level, as id's Quake does, which is slower. |
 | `r_drawviewmodel 0` or `1` | 0 leaves out the weapon in your hands, which is faster; the status bar still shows which you hold. |
@@ -142,6 +148,10 @@ Type these in the console, or put them in `ID1/AUTOEXEC.CFG`:
 | `sv_holdunseen 0` to `2` | Which monsters hold still while out of your sight, until they find you: 2 (the default) those standing guard and those on patrol; 1 those standing guard only, which then wake just as in id's Quake; 0 none, as id's Quake. A lower setting is slower. |
 | `vid_scanlines 0` or `1` | 1 draws every other line of the screen and leaves the rest black, as a 15 kHz monitor shows a picture: darker, but half the writes to the screen, which is faster. A Falcon's screen has one line a row, so it does nothing there. |
 | `volume 0` to `1` | The sound effects' volume. |
+
+With the TT drawing the view, the settings that gain the most frames a
+second, for the detail they cost, are `r_halfrows 1`, then `d_flat` from 2
+up to 4, then `vid_scanlines 1` and a smaller `viewsize`.
 
 Start TTQuake with `-nosound` for no sound at all, and `-sndspeed 6258` for
 sound at 6258 Hz, which takes less of the 68030's time (a TT's only: a

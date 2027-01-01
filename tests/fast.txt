@@ -1,0 +1,9 @@
+# Copyright (C) 2026 Neil Rackett
+# SPDX-License-Identifier: GPL-3.0-or-later
+# play, with the TT drawing the view at its fastest settings (fast.cfg):
+# how far they go
+-condebug
++host_framerate 0.1
++map e1m1
++god
++ttbench 100 quit

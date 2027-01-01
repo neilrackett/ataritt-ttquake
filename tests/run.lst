@@ -7,7 +7,7 @@
 # comments.
 #
 # With the Quake Accelerator, if it is there: lean on a TT with 4 MB of
-# TT-RAM. mem runs twice, as the second time each level's pack is on the
+# TT-RAM, and with more, not lean, which takes the same time a frame. mem runs twice, as the second time each level's pack is on the
 # SD card.
 mem
 mem
@@ -24,8 +24,16 @@ demo1
 play +sc_stats 1 +con_notifytime 0
 demo1 +sc_stats 1 +con_notifytime 0
 # With the TT drawing. With 4 MB of TT-RAM, these only say how much more
-# memory they need.
+# memory they need. play at its default, then without d_affine, then with
+# each of the settings that draw less, and fast with all of them but
+# scanlines (fast.cfg): a command line is too short for those.
 play -nosidecart
+play -nosidecart +d_affine 0
+play -nosidecart +r_halfrows 1
+play -nosidecart +r_halfrows 1 +d_flat 2
+play -nosidecart +r_halfrows 1 +d_flat 4
+fast -nosidecart
 still -nosidecart
 demo1 -nosidecart
+demo1 -nosidecart +r_halfrows 1 +d_flat 4
 shots -nosidecart

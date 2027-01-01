@@ -116,6 +116,19 @@ typedef struct texture_s
 	unsigned	offsets[MIPLEVELS];		// four mip maps stored
 } texture_t;
 
+#ifdef TTQUAKE
+// TTQuake: after a texture's pixels, unless lean (tt.h), which has neither:
+// its average colour at each of 32 lights, as two colours, and which of
+// them are made (R_FlatColour)
+typedef struct
+{
+	unsigned		made;
+	unsigned short	colours[32];
+} texflat_t;
+#define TEX_PIXELS(t)	((t)->width * (t)->height / 64 * 85)
+#define TEX_FLAT(t)		((texflat_t *)((byte *)((t) + 1) + TEX_PIXELS (t)))
+#endif
+
 
 #define	SURF_PLANEBACK		2
 #define	SURF_DRAWSKY		4
@@ -173,6 +186,8 @@ typedef struct msurface_s
 	byte		*samples;		// [numstyles*surfsize]
 #ifdef TTQUAKE
 	short		box[6];			// TTQuake: as a node's
+	byte		avglight[MAXLIGHTMAPS];	// the average of each style's
+								// samples, for a flat colour (R_FlatColour)
 #endif
 } msurface_t;
 

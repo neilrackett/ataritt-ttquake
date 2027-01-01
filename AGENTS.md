@@ -371,9 +371,65 @@ game, not by Hatari's frames a second alone.
   - **Rows converted only when they differ** (`put_view`, `vid_tt.c`):
     `still` 66 to 39 ms. The sums take 3 ms of it (`R_RowSums`), the game
     most of the rest.
-  - The next things down are each 1 to 2% of `play`: affine spans where
-    1/z hardly changes, `R_BmodelInFront` in integers, and converting a
-    pair of half rows once.
+  - The next things down are each 1 to 2% of `play`: `R_BmodelInFront` in
+    integers, and converting a pair of half rows once.
+- **The TT drawing the view, as more of a demake** (January 2027): what
+  is left is the world's texturing, so these draw less of it. Neil's aim
+  was 7 to 10 frames a second on a TT without the cartridge. By
+  `fpucost.py`, ms a frame:
+
+    | | `play` | `demo1` |
+    | --- | --- | --- |
+    | before | 292 | 494 |
+    | `d_affine 1.5`, the default now | 257 | 474 |
+    | and `r_halfrows 1` | 215 | 406 |
+    | and `d_flat 2` | 203 | 375 |
+    | and `d_flat 3` | 189 | |
+    | and `d_flat 4` | 172 | 337 |
+    | and `viewsize 80` (the `fast` test) | 166 | |
+    | and `vid_scanlines 1` | 159 | |
+
+  - **No real TT has run it**: Neil's has 4 MB of TT-RAM, too little for
+    the TT to draw. With the accelerator, `fpucost.py` gave 58.9 ms a frame
+    of `play` where his TT took about 67 (`RUN04`), so a TT may take a
+    seventh longer than these.
+  - **Affine spans** (`d_affine`, `D_AffineSpans`, `tt_affinespans`): a
+    surface whose texels would be within 1.5 pixels of their places is
+    drawn with one pair of steps, from a first-order expansion at the
+    centre of its spans' box. 78% of `play`'s surfaces, but the small
+    ones: the spans are still 51 ms, most of it the rest's pixels and
+    divides. At 3 a frame took 3 ms less; with every surface affine, 20
+    less, and the near walls swim. The bound must use 1/z's least value over the box (`lo`, with
+    `z0` added): with the range's two ends mixed up, every surface passed,
+    and the ceilings came out in stripes.
+  - **Flat surfaces** (`d_flat`, `R_FlatColour`, `tt_flatspans`): by mip
+    level, so the far ones first. Off by default, as it shows. A cache of
+    256 surfaces' colours, each made by `R_BuildLightMap`, missed 40% of
+    the time and took 7 ms a frame; each face's average light, kept from
+    the level's load (4 bytes a face), takes under 1. The colours are
+    picked as a TT's 4-bit palette shows them: picked from id's 8 bits, a
+    dark wall's nearest colour was a different hue on the screen.
+  - **The geometry is the floor.** With everything flat, the BSP, the
+    faces' edges and the edge list are still about 80 ms of `play`, c2p 29
+    (21 with scanlines) and the game and client 35: that is 7 frames a
+    second before a texel is drawn.
+  - **More TT-RAM buys little**: the time is the 68030's, and a table
+    that misses its 256-byte data cache costs more than the register
+    arithmetic it would replace. With 16 MB the surface cache is 1 MB
+    (`vid_tt.c`): `demo1` took 375.9 s in Hatari with 256 KB, 371.4 with
+    1 MB and 370.9 with 4 MB (`-surfcachesize`), so surfaces are made for
+    coming into view, not for want of room. With the accelerator, `play`
+    took the same lean as with 16 MB (21.3 frames a second in EmuMD).
+    What 16 MB does give is a TT that can draw the view at all:
+    `tests/run.lst` times each setting there, and `fast` all of them
+    but scanlines, which Neil turned down for how they look (1 January
+    2027).
+  - **Tried and not kept**: a draw distance (nodes past 512 units left
+    out: 173 to 166 ms in `play`, as the PVS leaves little that far); c2p
+    writing with `movem.l` (no faster); skipping the groups of 8 pixels
+    that are the last frame's (5 to 8% of them are, while moving); half
+    the columns on top of half the rows (about 15 ms, for half the detail
+    again).
 - **Where a frame of `play` went before that** (`fpucost.py`, by object
   file, 333 ms in all): the world's spans and z buffer 33%, its BSP, edges and set-up
   30%, the 2D and c2p 10%, the gun 9%, the game 8%, sound 3%, the surface
@@ -508,6 +564,9 @@ Drawing takes 165 KB more of the hunk's low end since `r_ent_tt.c`
 (December 2026): the kept world 47 KB, the gun's pictures 96 KB, the
 particles' places and the models' checks the rest. It comes from the hunk
 when TTQuake isn't lean, never from the BSS, which lean pays for too.
+`d_flat` (January 2027) added 4 bytes a face for its average light, and 68
+bytes after each texture's pixels for its flat colours: 18 to 30 KB of a
+level's most held, and nothing lean, which loads neither faces nor pixels.
 With 8 MB (`TTRAM=8`) the hunk is 6.6 MB, and `tests/mem.txt` loads every
 level, the cache filling what each leaves of the hunk and of ST-RAM, with
 68 KB to 1.3 MB free in all: what the cache leaves, which depends on what

@@ -536,6 +536,318 @@ zflat:
 	movem.l	(%sp)+,%d2-%d7/%a2-%a4
 	rts
 
+/*
+ * tt_affinespans (pspan, g): a surface whose s and t are straight lines
+ * across the screen, near enough (D_AffineSpans, d_scan.c): s is g's s0 +
+ * su * u + sv * v, in 16.16, and t likewise. A span's pixels step by su
+ * and tu, which are the same for all of the surface's spans, so a span is
+ * its first pixel's s and t, with no divide. Where the line puts a span's
+ * s or t past the texture's edge, as it is out by a pixel or two at the
+ * surface's own, the whole span moves over to stay inside.
+ *
+ * With tu 0, as a wall's is when the view is level, t is the same all
+ * along a span, and a pixel is three instructions, not seven (PIXELS).
+ *
+ * register use, as the pixels' above, and:
+ *   a3 the row's s (s0 + sv * v)           a5 the pixels' loop for tu
+ *   a6 the row's t                         a0 the span
+ */
+#define A_S0		0
+#define A_SU		4
+#define A_SV		8
+#define A_T0		12
+#define A_TU		16
+#define A_TV		20
+
+#define AL_RV		0		/* the last span's row */
+#define AL_ROWS		4		/* d_worldrows */
+#define AL_VB		8		/* d_viewbuffer */
+#define AL_EXS		12		/* bbextents */
+#define AL_EXT		16		/* bbextentt */
+#define AL_SU		20		/* g's steps */
+#define AL_SV		24
+#define AL_TU		28
+#define AL_TV		32
+#define AL_G		36
+#define ALOCALS		40
+#define AARGS		(ALOCALS + 44 + 4)
+
+/* a pixel whose t stays: d0, d1, d3 and d5 as PIXEL's */
+#define PIXELS \
+	move.b	(%a1,%d0.l),(%a2)+	; \
+	add.l	%d3,%d1			; \
+	addx.l	%d5,%d0
+
+	.balign	16
+	.globl	tt_affinespans
+tt_affinespans:
+	movem.l	%d2-%d7/%a2-%a6,-(%sp)
+	lea	-ALOCALS(%sp),%sp
+	move.l	AARGS(%sp),%a0
+	move.l	AARGS+4(%sp),%a5
+	move.l	%a5,AL_G(%sp)
+	move.l	cacheblock,%a1
+	move.l	cachewidth,%d6
+	/* the integer step, and the steps' fractions */
+	move.l	A_TU(%a5),%d4
+	move.l	%d4,AL_TU(%sp)
+	swap	%d4
+	move.w	%d4,%d5
+	muls.w	%d6,%d5
+	clr.w	%d4
+	move.l	A_SU(%a5),%d3
+	move.l	%d3,AL_SU(%sp)
+	swap	%d3
+	move.w	%d3,%d0
+	ext.l	%d0
+	add.l	%d0,%d5
+	clr.w	%d3
+	move.l	A_SV(%a5),AL_SV(%sp)
+	move.l	A_TV(%a5),AL_TV(%sp)
+	move.l	d_worldrows,AL_ROWS(%sp)
+	move.l	d_viewbuffer,AL_VB(%sp)
+	move.l	bbextents,AL_EXS(%sp)
+	move.l	bbextentt,AL_EXT(%sp)
+	move.l	#0x40000000,AL_RV(%sp)	/* no row yet */
+	lea	apixels(%pc),%a5
+	tst.l	AL_TU(%sp)
+	bne.s	aspan
+	lea	apixelss(%pc),%a5
+
+aspan:
+	move.l	SPAN_V(%a0),%d1
+	move.l	%d1,%d7
+	sub.l	AL_RV(%sp),%d7
+	addq.l	#1,%d7
+	bne.w	arow
+	sub.l	AL_SV(%sp),%a3		/* the row above, as nearly all are */
+	sub.l	AL_TV(%sp),%a6
+arowdone:
+	move.l	%d1,AL_RV(%sp)
+	move.l	SPAN_U(%a0),%d0
+	move.l	AL_ROWS(%sp),%a2
+	move.l	(%a2,%d1.l*4),%a2
+	add.l	AL_VB(%sp),%a2
+	add.l	%d0,%a2
+	move.l	SPAN_COUNT(%a0),%d7
+	lea	(%a2,%d7.l),%a4
+	subq.l	#1,%d7
+	/* s at the first pixel (d1) and the last (d2) */
+	move.l	AL_SU(%sp),%d1
+	move.l	%d1,%d2
+	muls.l	%d0,%d1
+	add.l	%a3,%d1
+	muls.l	%d7,%d2
+	add.l	%d1,%d2
+	cmp.l	AL_EXS(%sp),%d1
+	bhi.w	afixs
+	cmp.l	AL_EXS(%sp),%d2
+	bhi.w	afixs
+asok:
+	/* t at the first pixel (d0) and the last (d2) */
+	move.l	AL_TU(%sp),%d2
+	muls.l	%d2,%d0
+	add.l	%a6,%d0
+	muls.l	%d7,%d2
+	add.l	%d0,%d2
+	cmp.l	AL_EXT(%sp),%d0
+	bhi.w	afixt
+	cmp.l	AL_EXT(%sp),%d2
+	bhi.w	afixt
+atok:
+	/* the first texel, and s's and t's fractions */
+	swap	%d0
+	move.l	%d0,%d2
+	clr.w	%d2
+	mulu.w	%d6,%d0
+	swap	%d1
+	moveq	#0,%d7
+	move.w	%d1,%d7
+	add.l	%d7,%d0
+	clr.w	%d1
+	/* into a loop of four at the first pixel of the remainder */
+	move.l	%a4,%d7
+	sub.l	%a2,%d7
+	neg.l	%d7
+	and.w	#3,%d7
+	jmp	(%a5)
+apixels:
+	lsl.w	#4,%d7
+	jmp	9f(%pc,%d7.w)
+9:	PIXEL
+	PIXEL
+	PIXEL
+	PIXEL
+	cmp.l	%a4,%a2
+	bne.s	9b
+anext:
+	move.l	SPAN_NEXT(%a0),%a0
+	tst.l	%a0
+	bne.w	aspan
+aend:
+	lea	ALOCALS(%sp),%sp
+	movem.l	(%sp)+,%d2-%d7/%a2-%a6
+	rts
+
+apixelss:
+	jmp	9f(%pc,%d7.w*8)
+9:	PIXELS
+	PIXELS
+	PIXELS
+	PIXELS
+	cmp.l	%a4,%a2
+	bne.s	9b
+	move.l	SPAN_NEXT(%a0),%a0
+	tst.l	%a0
+	bne.w	aspan
+	bra.s	aend
+
+	/* any other row: its s and t from the start */
+arow:
+	move.l	AL_G(%sp),%a2
+	move.l	A_SV(%a2),%d7
+	muls.l	%d1,%d7
+	add.l	A_S0(%a2),%d7
+	move.l	%d7,%a3
+	move.l	A_TV(%a2),%d7
+	muls.l	%d1,%d7
+	add.l	A_T0(%a2),%d7
+	move.l	%d7,%a6
+	bra.w	arowdone
+
+/*
+ * A span's first and last (d2) values of s or t, one of them outside 0 to
+ * ext: both moved by as much as puts the lower at 0, or else the higher at
+ * ext. If the other is outside then, the span is wider than the texture,
+ * which a surface's own spans never are: all of it takes one texel (aflat).
+ * AFIX's scratch is sc.
+ */
+#define AFIX(first, ext, sc, flat) \
+	move.l	first,sc		; \
+	cmp.l	%d2,sc			; \
+	ble.s	1f			; \
+	move.l	%d2,sc			; \
+1:	tst.l	sc			; \
+	bpl.s	2f			; \
+	sub.l	sc,first		; \
+	sub.l	sc,%d2			; \
+	bra.s	4f			; \
+2:	move.l	first,sc		; \
+	cmp.l	%d2,sc			; \
+	bge.s	3f			; \
+	move.l	%d2,sc			; \
+3:	sub.l	ext,sc			; \
+	sub.l	sc,first		; \
+	sub.l	sc,%d2			; \
+4:	cmp.l	ext,first		; \
+	bhi.s	flat			; \
+	cmp.l	ext,%d2			; \
+	bhi.s	flat
+
+afixs:
+	move.l	%d0,-(%sp)		/* (the locals are 4 further on) */
+	AFIX(%d1, 4+AL_EXS(%sp), %d0, 5f)
+	move.l	(%sp)+,%d0
+	bra.w	asok
+5:	move.l	(%sp)+,%d0
+	moveq	#0,%d1			/* s 0, and t where the span starts */
+	muls.l	AL_TU(%sp),%d0
+	add.l	%a6,%d0
+	bpl.s	1f
+	moveq	#0,%d0
+1:	cmp.l	AL_EXT(%sp),%d0
+	ble.s	aflat
+	move.l	AL_EXT(%sp),%d0
+	bra.s	aflat
+afixt:
+	AFIX(%d0, AL_EXT(%sp), %d7, 5f)
+	bra.w	atok
+5:	moveq	#0,%d0
+	/* one texel for all of it: the steps put by, and back */
+aflat:
+	movem.l	%d3-%d5,-(%sp)
+	moveq	#0,%d3
+	moveq	#0,%d4
+	moveq	#0,%d5
+	swap	%d0
+	move.l	%d0,%d2
+	clr.w	%d2
+	mulu.w	%d6,%d0
+	swap	%d1
+	moveq	#0,%d7
+	move.w	%d1,%d7
+	add.l	%d7,%d0
+	clr.w	%d1
+6:	PIXEL
+	cmp.l	%a4,%a2
+	bne.s	6b
+	movem.l	(%sp)+,%d3-%d5
+	bra.w	anext
+
+/*
+ * tt_flatspans (pspan, colours): a surface in one colour (d_flat,
+ * r_ent_tt.c), which is two of the palette's, the high byte's and the low
+ * byte's, on alternate pixels of a row and the other way about on the next:
+ * between them they are nearer the texture's average than either.
+ */
+	.balign	16
+	.globl	tt_flatspans
+tt_flatspans:
+	movem.l	%d2-%d5/%a2-%a3,-(%sp)
+	move.l	28(%sp),%a0
+	move.l	32(%sp),%d2
+	move.w	%d2,%d3			/* the two, for a pixel where u + v is */
+	swap	%d3			/* even (d3) and odd (d4) */
+	move.w	%d2,%d3
+	move.l	%d3,%d4
+	rol.l	#8,%d4
+	move.l	d_worldrows,%a2
+	move.l	d_viewbuffer,%a3
+1:	move.l	SPAN_V(%a0),%d0
+	move.l	(%a2,%d0.l*4),%a1
+	add.l	%a3,%a1
+	move.l	SPAN_U(%a0),%d1
+	add.l	%d1,%a1
+	add.l	%d1,%d0
+	move.l	%d3,%d5
+	btst	#0,%d0
+	beq.s	2f
+	move.l	%d4,%d5
+2:	move.l	SPAN_COUNT(%a0),%d1
+	/* a byte to an even address, a word to a long's, longs, and the rest */
+	move.l	%a1,%d0
+	btst	#0,%d0
+	beq.s	3f
+	rol.l	#8,%d5
+	move.b	%d5,(%a1)+
+	subq.l	#1,%d1
+	beq.s	8f
+	addq.l	#1,%d0
+3:	btst	#1,%d0
+	beq.s	4f
+	cmp.l	#2,%d1
+	blt.s	6f
+	move.w	%d5,(%a1)+
+	subq.l	#2,%d1
+4:	move.l	%d1,%d0
+	lsr.l	#2,%d0
+	beq.s	6f
+	subq.l	#1,%d0
+5:	move.l	%d5,(%a1)+
+	dbra	%d0,5b
+6:	btst	#1,%d1
+	beq.s	7f
+	move.w	%d5,(%a1)+
+7:	btst	#0,%d1
+	beq.s	8f
+	rol.l	#8,%d5
+	move.b	%d5,(%a1)
+8:	move.l	SPAN_NEXT(%a0),%a0
+	tst.l	%a0
+	bne.s	1b
+	movem.l	(%sp)+,%d2-%d5/%a2-%a3
+	rts
+
 /* 2^24 / n, rounded down, for n 1 to 159 */
 	.even
 recip24:

@@ -51,7 +51,8 @@ error, and `TTQUAKE.LOG` has the same either way.
 | `demo1` | plays demo1 as a timedemo, then quits: its frames a second, and with `PROF=1` the profile to read |
 | `play` | plays 100 frames of E1M1 (`ttbench`), walking and turning, with the game's logic and sound; every build plays the same game, frame for frame (`host_framerate`) |
 | `still` | the same, but standing still for the 100 frames |
-| `shots` | takes four screenshots of demo1, at frames 60, 160, 260 and 400, drawn as id's renderer does: the lights animated, the world on every row and the gun afresh (`r_flatlightstyles 0`, `r_halfrows 0`, `r_guncache 0`) |
+| `fast` | `play`, with the settings that gain the most when the TT draws the view (`fast.cfg`: `r_halfrows 1`, `d_flat 4`, `viewsize 80`; not `vid_scanlines`, which darkens the screen) |
+| `shots` | takes four screenshots of demo1, at frames 60, 160, 260 and 400, drawn as id's renderer does: the lights animated, the world on every row, in perspective and textured, and the gun afresh (`r_flatlightstyles 0`, `r_halfrows 0`, `r_guncache 0`, `d_affine 0`, `d_flat 0`) |
 | `mem` | loads the start map and each of the episode's levels in turn, and logs what each takes of the memory (`ttmem`) |
 | `save` | saves a game in E1M1, goes to the start map, loads the game again and takes a screenshot |
 | `menus` | opens each menu over E1M1 and takes a screenshot of it |
@@ -128,9 +129,15 @@ known to be right, and compare the new build's with them:
   along edges and in distant textures. That is expected. A difference
   anywhere else, a missing face, a crack between faces, or a model drawn
   wrong, is a bug.
-- `shots` animates the lights, and draws the world on every row and the
-  gun afresh each frame (`r_halfrows 0`, `r_guncache 0`), as id's renderer
-  does, so that what it checks is the renderer, whatever the defaults.
+- `shots` animates the lights, and draws the world on every row, in
+  perspective and textured, and the gun afresh each frame (`r_halfrows 0`,
+  `d_affine 0`, `d_flat 0`, `r_guncache 0`), as id's renderer does, so
+  that what it checks is the renderer, whatever the defaults.
+- To check a change to `d_affine` or `d_flat`, take the shots with it set
+  (a copy of `shots.cfg`) and look at them beside the others. With
+  `d_affine 1.5` a few texels in a hundred differ, scattered over the
+  small and distant surfaces; stripes, or a texture that slides over a
+  large wall, are a bug.
 - While the player stands still, the world is kept (`r_keepworld`). To
   check a change to that, take shots standing still with it at 1 and at 0:
   they are the same, but for water, the sky and textures that move.

@@ -39,6 +39,9 @@ extern void			R_TransformFrustum (void);
 #ifdef TTQUAKE
 extern void			R_FrustumDists (void);
 extern int			r_vertstamp;
+extern cvar_t		d_flat;
+int					R_FlatColour (msurface_t *surf);
+void				tt_flatspans (espan_t *pspan, int colours);
 #endif
 
 vec3_t		transformed_modelorg;
@@ -228,6 +231,10 @@ void D_DrawSurfaces (void)
 	vec3_t			world_transformed_modelorg;
 	vec3_t			local_modelorg;
 
+#ifdef TTQUAKE
+	int				flatmip = MIPLEVELS - (int)d_flat.value;
+#endif
+
 	currententity = &cl_entities[0];
 	TransformVector (modelorg, transformed_modelorg);
 	VectorCopy (transformed_modelorg, world_transformed_modelorg);
@@ -346,6 +353,22 @@ void D_DrawSurfaces (void)
 			}
 			else
 			{
+#ifdef TTQUAKE
+				// TTQuake: its mip level first, as one far enough for
+				// d_flat is one colour (R_FlatColour), and needs none of a
+				// brush model's transform
+				pface = s->data;
+				if (pface->texinfo->texture->anim_total)
+					d_worldmoves = 1;
+				miplevel = D_MipLevelForScale (s->nearzi * scale_for_mip
+				* pface->texinfo->mipadjust);
+				if (miplevel >= flatmip)
+				{
+					tt_flatspans (s->spans, R_FlatColour (pface));
+					D_DrawZSpans (s->spans);
+					continue;
+				}
+#endif
 				if (s->insubmodel)
 				{
 				// FIXME: we don't want to do all this for every polygon!
@@ -359,13 +382,11 @@ void D_DrawSurfaces (void)
 										// make entity passed in
 				}
 
+#ifndef TTQUAKE
 				pface = s->data;
-#ifdef TTQUAKE
-				if (pface->texinfo->texture->anim_total)
-					d_worldmoves = 1;
-#endif
 				miplevel = D_MipLevelForScale (s->nearzi * scale_for_mip
 				* pface->texinfo->mipadjust);
+#endif
 
 			// FIXME: make this passed in to D_CacheSurface
 				pcurrentcache = D_CacheSurface (pface, miplevel);

@@ -146,6 +146,29 @@ changes how each step is done.
   1/z is the same all along a scan line, so s and t are straight lines
   across it: a span takes one step from its first pixel to its last, two
   divides in all, and its z buffer is a fill.
+- **Without perspective** (`d_scan.c`, `d_scan_tt.S`): where 1/z hardly
+  changes over a surface, s and t are nearly straight lines across all of
+  it, not just along a row. `D_AffineSpans` takes the box of a surface's
+  spans and 1/z at its corners, which bound how far a texel would be from
+  its place at the box's edge if s and t were straight lines from its
+  centre. Within `d_affine` pixels (1.5 by default), the surface's spans
+  are drawn with one pair of steps for all of it (`tt_affinespans`): no
+  divide, and a span's set-up is four multiplies. Where t doesn't change
+  along a row, as on most walls, a pixel is three instructions. About
+  three surfaces in four are drawn this way in E1M1, the small and the
+  distant ones; the large ones near the player keep their perspective.
+- **Flat surfaces** (`d_edge.c`, `r_ent_tt.c`): with `d_flat`, a surface at
+  a mip level far enough is one colour: no surface cache, no steps, and a
+  span is a fill (`tt_flatspans`). The colour is the texture's smallest
+  mip, averaged as the colormap shows it in the surface's light, and the
+  light is the average of the face's lightmap, kept for each of its styles
+  when the level loads (`Mod_LoadFaces`). It is drawn as two of the
+  palette's colours on alternate pixels, either side of the average, as
+  the palette has few dark colours; both are chosen as the screen shows
+  them, as a TT's palette keeps 4 bits of each of red, green and blue. A
+  texture's colours are made the first time each of 32 lights is needed,
+  and kept after its pixels. A surface an explosion lights takes the
+  average of the lightmap made for it.
 - **The surface cache** (`r_surf_tt.S`, `r_light.c`): the blocks of a
   surface are lit in assembly. Dynamic lights are added in integers.
 - **Muzzle flashes** (`cl_main.c`, `r_light.c`): a weapon's flash lasts a
@@ -309,7 +332,8 @@ screens and the sound buffer leave of ST-RAM: on a TT with TT-RAM, in
 TT-RAM. The cache for sounds and models fills what a level leaves of the
 hunk, and then the other RAM's largest block (`Cache_Arena`, `zone.c`):
 on a TT, about 1.4 MB of its 2 MB of ST-RAM. It gives up the oldest when
-it needs room. What `r_ent_tt.c` keeps takes 165 KB of the hunk. A shareware level takes
+it needs room. What `r_ent_tt.c` keeps takes 165 KB of the hunk, and a face's average
+light 4 bytes a face. A shareware level takes
 5 to 6 MB, with its sounds and models (the `ttmem` command shows what each part takes). With 8 MB of
 TT-RAM the hunk is 6.6 MB, and every level loads. With 16 MB the hunk is
 14.6 MB, and the cache keeps every level's sounds and models with about

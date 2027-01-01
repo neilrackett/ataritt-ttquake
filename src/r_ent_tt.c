@@ -35,12 +35,15 @@
 #include "tt.h"
 
 extern cvar_t	r_drawviewmodel;
-extern cvar_t	d_mipcap, d_mipscale;
+extern cvar_t	d_mipcap, d_mipscale, d_affine, d_flat;
+extern unsigned	blocklights[];
+void R_BuildLightMap (void);
 
 cvar_t	r_guncache = {"r_guncache", "1", true};
 
 cvar_t	r_halfrows = {"r_halfrows", "0", true};
 cvar_t	r_keepworld = {"r_keepworld", "1", true};
+cvar_t	d_flat = {"d_flat", "0", true};
 
 byte	d_zrows[MAXVIEWROWS];	// the rows whose 1/z is needed this frame
 int		d_zany;					// whether any is
@@ -368,7 +371,7 @@ typedef struct
 {
 	vec3_t	origin, forward, right, up;
 	model_t	*world;
-	float	fullbright, ambient, flat, mipcap, mipscale;
+	float	fullbright, ambient, flat, mipcap, mipscale, affine, flatmip;
 	int		numbmodels;
 	struct
 	{
@@ -425,6 +428,8 @@ static qboolean WorldSight (worldsight_t *w)
 	w->flat = r_drawflat.value;
 	w->mipcap = d_mipcap.value;
 	w->mipscale = d_mipscale.value;
+	w->affine = d_affine.value;
+	w->flatmip = d_flat.value;
 	for (i=n=0 ; i<cl_numvisedicts ; i++)
 	{
 		e = cl_visedicts[i];
@@ -743,6 +748,168 @@ void R_GunDraw (alight_t *light)
 		GunPut (gunbytes + g->start, shade);
 }
 
+/*
+=============================================================================
+
+FLAT SURFACES
+
+d_flat: a surface far enough away is one colour, its texture's average in
+the surface's own light, as doom8088 draws its floors: no surface cache, no
+texture's steps, and a span is a fill. 0, never; 1, 2 and 3, those at mip
+level 3, 2 and 1 and further; 4, all of them. Water and the sky keep their
+textures.
+
+=============================================================================
+*/
+
+/* The palette as the screen shows it: a TT's registers keep 4 bits of each
+ * of red, green and blue (VID_SetPalette), so in the dark, where the steps
+ * are wide, the nearest of id's colours can be another hue on the screen. */
+static byte	shown[768];
+static int	shown_made;
+
+static void ShownPalette (void)
+{
+	int		i, c;
+
+	for (i=0 ; i<768 ; i++)
+	{
+		c = host_basepal[i];
+		if (!tt_falcon)
+		{
+			c = (c + 8) >> 4;
+			if (c > 15)
+				c = 15;
+			c *= 17;
+		}
+		shown[i] = c;
+	}
+	shown_made = 1;
+}
+
+/* the palette's nearest colour to r, g and b, as the screen shows them */
+static int NearestColour (int r, int g, int b)
+{
+	byte	*pal;
+	int		i, d, best, bestd;
+	short	dr, dg, db;
+
+	best = 0;
+	bestd = 0x7fffffff;
+	for (i=0, pal=shown ; i<256 ; i++, pal+=3)
+	{
+		dr = pal[0] - r;
+		dg = pal[1] - g;
+		db = pal[2] - b;
+		d = dr * dr + dg * dg + db * db;
+		if (d < bestd)
+		{
+			bestd = d;
+			best = i;
+		}
+	}
+	return best;
+}
+
+/* A texture's average colour in one of 32 lights, as two of the palette's
+ * colours to draw in turn: the nearest to the average of its smallest mip's
+ * texels as that row of the colormap shows them, and the nearest to as far
+ * the other side of the average, as the palette's own are few in the dark.
+ * In the light, not before it: the colormap darkens each colour along its
+ * own ramp, and the average's ramp isn't the texels'. */
+static int __attribute__((noinline)) TextureFlat (texture_t *t, int level)
+{
+	byte		*p, *pal, *row;
+	int			i, n, r, g, b, c1, c2;
+
+	if (!shown_made)
+		ShownPalette ();
+	p = (byte *)t + t->offsets[3];
+	n = (t->width >> 3) * (t->height >> 3);
+	row = (byte *)vid.colormap + (((level << 1) | 1) << 8);
+	r = g = b = 0;
+	for (i=0 ; i<n ; i++)
+	{
+		pal = shown + row[p[i]] * 3;
+		r += pal[0];
+		g += pal[1];
+		b += pal[2];
+	}
+	if (n)
+	{
+		r /= n;
+		g /= n;
+		b /= n;
+	}
+	c1 = NearestColour (r, g, b);
+	pal = shown + c1 * 3;
+	r += r - pal[0];
+	g += g - pal[1];
+	b += b - pal[2];
+	c2 = NearestColour (r < 0 ? 0 : r, g < 0 ? 0 : g, b < 0 ? 0 : b);
+	return (c1 << 8) | c2;
+}
+
+/* a surface's light with an explosion's on it: the average of its samples
+ * as the surface cache would light it */
+static int __attribute__((noinline)) FlatDlight (msurface_t *surf)
+{
+	int		i, size, light;
+
+	r_drawsurf.surf = surf;
+	for (i=0 ; i<MAXLIGHTMAPS ; i++)
+		r_drawsurf.lightadj[i] = d_lightstylevalue[surf->styles[i]];
+	R_BuildLightMap ();
+	size = ((surf->extents[0] >> 4) + 1) * ((surf->extents[1] >> 4) + 1);
+	light = 0;
+	for (i=0 ; i<size ; i++)
+		light += blocklights[i];
+	return light / size;
+}
+
+/*
+================
+R_FlatColour
+
+The colour of all of a surface, its texture's in the average of its light:
+two colours, the first in the high byte, for tt_flatspans. The light is as
+R_BuildLightMap makes a sample's, from the averages of the surface's
+samples (Mod_LoadFaces).
+================
+*/
+int R_FlatColour (msurface_t *surf)
+{
+	texture_t	*t;
+	texflat_t	*f;
+	int			i, light;
+
+	t = R_TextureAnimation (surf->texinfo->texture);
+	if (surf->dlightframe == r_framecount)
+		light = FlatDlight (surf);
+	else
+	{
+		light = 0;
+		if (!r_fullbright.value && cl.worldmodel->lightdata)
+		{
+			light = r_refdef.ambientlight << 8;
+			for (i=0 ; i<MAXLIGHTMAPS && surf->styles[i] != 255 ; i++)
+				light += surf->avglight[i] *
+						 d_lightstylevalue[surf->styles[i]];
+		}
+		light = (255*256 - light) >> (8 - VID_CBITS);
+		if (light < (1 << 6))
+			light = 1 << 6;
+	}
+	i = (light >> 9) & 31;
+	f = TEX_FLAT (t);
+	if (!(f->made & (1u << i)))
+	{
+		f->colours[i] = TextureFlat (t, i);
+		f->made |= 1u << i;
+	}
+	return f->colours[i];
+}
+
 void R_EntNewMap (void)
 {
 	R_GunForget ();
@@ -754,6 +921,7 @@ void R_EntInit (void)
 	Cvar_RegisterVariable (&r_guncache);
 	Cvar_RegisterVariable (&r_halfrows);
 	Cvar_RegisterVariable (&r_keepworld);
+	Cvar_RegisterVariable (&d_flat);
 	if (tt_lean)
 		return;
 	checks = Hunk_AllocName (MAXCHECKS * sizeof (aliascheck_t), "checks");

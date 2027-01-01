@@ -506,7 +506,13 @@ void Mod_LoadTextures (lump_t *l)
 		if (tt_lean)
 			pixels = 0;
 #endif
+#ifdef TTQUAKE
+		// TTQuake: and its flat colours after them (TEX_FLAT)
+		tx = Hunk_AllocName (sizeof(texture_t) + pixels +
+				(tt_lean ? 0 : sizeof(texflat_t)), loadname);
+#else
 		tx = Hunk_AllocName (sizeof(texture_t) +pixels, loadname );
+#endif
 		loadmodel->textures[i] = tx;
 
 		memcpy (tx->name, mt->name, sizeof(tx->name));
@@ -985,6 +991,23 @@ void Mod_LoadFaces (lump_t *l)
 			out->samples = NULL;
 		else
 			out->samples = loadmodel->lightdata + i;
+#ifdef TTQUAKE
+		// TTQuake: each style's average light over the face, which d_flat
+		// draws all of it in
+		if (out->samples && loadmodel->lightdata)
+		{
+			int		size, n, sum;
+			byte	*p = out->samples;
+
+			size = ((out->extents[0] >> 4) + 1) * ((out->extents[1] >> 4) + 1);
+			for (i=0 ; i<MAXLIGHTMAPS && out->styles[i] != 255 ; i++)
+			{
+				for (sum=0, n=size ; n ; n--)
+					sum += *p++;
+				out->avglight[i] = sum / size;
+			}
+		}
+#endif
 		
 	// set the drawing flags flag
 		
